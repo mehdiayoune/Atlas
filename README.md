@@ -22,7 +22,7 @@ N’ouvre pas `index.html` en `file://` : les modules ES ont besoin d’un serve
 - **Habitudes**, **journal**, **notes Markdown** avec backlinks, **objectifs**, **chronique**, **statistiques**, **revue hebdo**.
 - **Focus** Pomodoro avec pauses, intention, résultat et interruptions.
 - **Calendrier** mois/semaine/agenda, **import ICS par lien**, fichier ou texte, export ICS.
-- **Rappels** persistants, récurrence, snooze, briefing quotidien, notifications quand l’app est ouverte.
+- **Rappels** persistants, récurrence, report (« reviens plus tard »), briefing quotidien, notifications quand l’app est ouverte.
 - **PWA** installable et hors ligne pour la coquille.
 - Thème clair/sombre, accent personnalisable, réduction des animations, raccourcis clavier, palette `Ctrl + K`.
 

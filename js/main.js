@@ -102,7 +102,7 @@ const PAGE_META = {
   '/tasks/:id': { icon: 'task', subtitle: 'Détails, sous-tâches, commentaires, activité.' },
   '/kanban': { icon: 'kanban', subtitle: 'Visualise le flux. Glisse, ou déplace sans souris.' },
   '/calendar': { icon: 'calendar', subtitle: 'Mois, semaine, agenda. Ce qui est prévu, ce qui reste.' },
-  '/reminders': { icon: 'bell', subtitle: 'Rappels, notifications, récurrence, snooze, digest.' },
+  '/reminders': { icon: 'bell', subtitle: 'Rappels, notifications, récurrence, report et briefing.' },
   '/habits': { icon: 'habits', subtitle: 'Une action répétée. Une série qui se construit.' },
   '/habits/:id': { icon: 'habit', subtitle: 'Série, records, régularité, historique.' },
   '/journal': { icon: 'journal', subtitle: 'Ton récit, ta clarté, ta progression intérieure.' },

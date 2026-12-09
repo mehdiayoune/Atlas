@@ -62,7 +62,7 @@ bloc de code
           <li><strong>Projets</strong> : un résultat par projet, avec sa prochaine action et ses blocages.</li>
           <li><strong>Kanban</strong> : les mêmes tâches en colonnes À faire / En cours / Terminé.</li>
           <li><strong>Calendrier</strong> : ce qui est prévu, par jour, semaine ou agenda.</li>
-          <li><strong>Rappels</strong> : un message à une heure donnée, avec répétition et snooze.</li>
+          <li><strong>Rappels</strong> : un message à une heure donnée, avec répétition et report (« reviens plus tard »).</li>
           <li><strong>Habitudes</strong> : une action répétée + série + régularité.</li>
           <li><strong>Journal</strong> : quelques lignes datées, humeur, énergie, prompts.</li>
           <li><strong>Notes</strong> : connaissances libres en Markdown, dossiers, tags, liens entre notes.</li>

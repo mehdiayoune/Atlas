@@ -204,7 +204,7 @@ export async function requestNotificationPermission() {
 export async function showBrowserNotification(r) {
   const s = getState(); if (!s.settings.remindersEnabled || !s.settings.browserNotifications) return; if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const title = r.title || 'Rappel Atlas'; const body = r.message || ''; const url = '#' + reminderTargetPath(r); const tag = `atlas-reminder-${r.id || 'reminder'}`;
-  const options = { body, icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag, renotify: true, data: { url, reminderId: r.id || '', targetType: r.targetType || '', targetId: r.targetId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Snooze 10 min' }, { action: 'done', title: 'Fait' }] };
+  const options = { body, icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag, renotify: true, data: { url, reminderId: r.id || '', targetType: r.targetType || '', targetId: r.targetId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Reporter 10 min' }, { action: 'done', title: 'Fait' }] };
   try { if (navigator.serviceWorker?.ready) { const reg = await navigator.serviceWorker.ready; if (reg.showNotification) { await reg.showNotification(title, options); return; } } } catch { /* fallback */ }
   try { const n = new Notification(title, { body, icon: './icons/icon-192.png', tag }); n.onclick = () => { window.focus(); location.hash = url.replace(/^#/, '#'); n.close(); }; } catch { /* noop */ }
 }
@@ -278,12 +278,12 @@ function renderReminderCard(r) {
   return `<article class="card reminder-card reminder-${state}">
     <div class="reminder-card-head"><span class="reminder-icon">${emoji}</span><div class="reminder-title"><h3>${escapeHtml(r.title)}</h3><p class="muted small">${escapeHtml(formatReminderAt(reminderDueAt(r)))}</p></div><span class="chip ${state === 'overdue' ? 'overdue' : ''}">${reminderStatusLabel(r)}</span></div>
     ${r.message ? `<p class="reminder-message">${escapeHtml(r.message)}</p>` : ''}
-    <div class="chip-row"><span class="chip">${escapeHtml(repeat)}</span><span class="chip">${escapeHtml(type)}</span>${r.snoozeUntil ? `<span class="chip">Snooze : ${escapeHtml(formatReminderAt(r.snoozeUntil))}</span>` : ''}</div>
+    <div class="chip-row"><span class="chip">${escapeHtml(repeat)}</span><span class="chip">${escapeHtml(type)}</span>${r.snoozeUntil ? `<span class="chip">Reporté à ${escapeHtml(formatReminderAt(r.snoozeUntil))}</span>` : ''}</div>
     <div class="reminder-actions">
       <button class="btn btn-sm btn-ghost" type="button" data-action="edit-reminder" data-id="${r.id}">Modifier</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="10">+10 min</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="60">+1 h</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-tomorrow" data-id="${r.id}">Demain</button>
+      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="10" title="Le rappel revient dans 10 minutes">Reporter 10 min</button>
+      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="60" title="Le rappel revient dans une heure">Reporter 1 h</button>
+      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-tomorrow" data-id="${r.id}" title="Le rappel revient demain à 9 h">Reporter à demain</button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-reminder" data-id="${r.id}" data-enabled="${r.enabled ? '0' : '1'}">${r.enabled ? 'Désactiver' : 'Activer'}</button>
       ${type !== 'custom' ? `<a class="btn btn-sm btn-ghost" href="#${targetPath}">Ouvrir</a>` : ''}
       <button class="btn btn-sm btn-danger" type="button" data-action="delete-reminder" data-id="${r.id}">Supprimer</button>
@@ -325,7 +325,7 @@ export function renderReminders(params = {}, query = {}) {
     </section>
 
     <section class="card reminder-list-section">
-      <div class="section-header"><div><h2>${view === 'overdue' ? 'Rappels en retard' : view === 'upcoming' ? 'Prochains rappels' : view === 'disabled' ? 'Rappels inactifs' : 'Tous les rappels'}</h2><p class="muted small">Sauvegardés localement.</p></div></div>
+      <div class="section-header"><div><h2>${view === 'overdue' ? 'Rappels en retard' : view === 'upcoming' ? 'Prochains rappels' : view === 'disabled' ? 'Rappels inactifs' : 'Tous les rappels'}</h2><p class="muted small">Sauvegardés localement. « Reporter » décale un rappel : il revient plus tard, il n’est pas supprimé.</p></div></div>
       ${shown.length ? `<div class="reminder-grid">${shown.map(renderReminderCard).join('')}</div>` : `<p class="muted">Aucun rappel ici. Crée-en un.</p>`}
     </section>
 

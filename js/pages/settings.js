@@ -84,7 +84,7 @@ export function renderSettings() {
       <label class="checkbox-field"><input type="checkbox" id="browser-notifications" ${settings.browserNotifications ? 'checked' : ''}> Notifications navigateur / PWA</label>
       <label class="checkbox-field"><input type="checkbox" id="reminder-sound" ${settings.reminderSound !== false ? 'checked' : ''}> Son</label>
       <div class="form-row" style="margin-top:12px">
-        <label class="field"><span class="field-label">Snooze par défaut (min)</span><input class="input" type="number" id="reminder-snooze" min="1" max="1440" value="${Number(settings.reminderSnoozeMinutes) || 10}"></label>
+        <label class="field"><span class="field-label">Report par défaut (minutes)</span><input class="input" type="number" id="reminder-snooze" min="1" max="1440" value="${Number(settings.reminderSnoozeMinutes) || 10}"><span class="field-hint">Quand tu reportes un rappel, combien de temps avant qu’il revienne.</span></label>
         <label class="field"><span class="field-label">Permission navigateur</span><input class="input" value="${reminderPermission}" disabled></label>
       </div>
       <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="request-notifications" ${reminderPermission === 'unsupported' || reminderPermission === 'denied' ? 'disabled' : ''}>Autoriser les notifications</button><a class="btn btn-ghost btn-sm" href="#/reminders">Centre des rappels</a></div>
