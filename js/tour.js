@@ -2,17 +2,27 @@
 // Positionnement mesuré APRÈS le scroll (pas pendant), toujours contenu dans l’écran.
 import { setSettings, getState } from './store.js';
 import { navigate } from './router.js';
+import { openAccountModal } from './account.js';
+import { todayStr } from './core.js';
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const STEPS = [
-  { target: null, title: 'Atlas en deux minutes', text: 'Un tour rapide de l’essentiel : capturer, choisir une action, retrouver le reste. Rien n’est modifié pendant le tour.', intro: true },
-  { target: '#simple-title', title: 'Bienvenue dans Atlas', text: 'Atlas est ton carnet personnel : ce que tu dois faire, ce que tu suis et ce que tu apprends. Tout reste sur cet appareil, sauf si tu crées un compte.' },
-  { target: '#simple-capture-input', title: 'Écris une action', text: 'Un verbe et un résultat suffisent. Date, priorité, projet, tag ou durée peuvent tenir dans la même phrase.', example: 'Appeler Paul demain p2 @{Perso} 15m' },
-  { target: '.simple-capture-preview', title: 'Atlas montre ce qu’il a compris', text: 'Cet aperçu s’actualise pendant que tu tapes. Rien n’est créé avant le clic sur « Ajouter ».', example: 'demain → 10 déc. · p2 → Haute · 15m → 15 min' },
-  { target: '.simple-priorities .task-card', title: 'Une seule chose à la fois', text: 'Trois priorités maximum. Commence par la première, termine-la, puis reviens. Le reste peut attendre.', example: 'La première ligne est toujours la prochaine action.' },
-  { target: '.briefing-strip', title: 'Le point du jour', text: 'Un résumé court : ce qui est prévu, ce qui bloque, et par quoi commencer. Ouvre-le quand tu es perdu.', example: 'Agenda, retards, habitudes, prochaine action.' },
-  { target: '.simple-rest > summary', title: 'Le reste ne te saute pas dessus', text: 'Rituel du jour, projets et guide sont repliés ici. Ouvre-les seulement quand tu en as besoin.', example: 'Un clic sur « Plus d’outils ».', prepare: (el) => { el.closest('details').open = true; } },
-  { target: '.sidebar-nav', title: 'Tout est là, mais hiérarchisé', text: 'Le Mode simple montre l’essentiel. Le Mode avancé débloque filtres, Kanban, habitudes, focus, statistiques et revue.', example: 'Paramètres → Simplicité pour changer.' },
-  { target: null, title: 'Tu connais l’essentiel', text: 'Capture, choisis une chose, termine. Tu peux revoir ce tour depuis Aide ou Ctrl+K. Rien n’est perdu en explorant.' },
+  { route: '/', target: null, title: 'Atlas en deux minutes', text: 'Un tour animé de l’essentiel : capturer, choisir une action, retrouver le reste. Rien n’est modifié pendant le tour.', intro: true },
+  { route: '/', target: '#simple-title', title: 'Bienvenue dans Atlas', text: 'Atlas est ton carnet personnel : ce que tu dois faire, ce que tu suis et ce que tu apprends. Tout reste sur cet appareil, sauf si tu crées un compte.' },
+  { route: '/', target: '#simple-capture-input', title: 'Écris une action', text: 'Un verbe et un résultat suffisent. Date, priorité, projet, tag ou durée peuvent tenir dans la même phrase.', example: 'Appeler Paul demain p2 @{Perso} 15m' },
+  { route: '/', target: '.simple-capture-preview', title: 'Atlas montre ce qu’il a compris', text: 'Cet aperçu s’actualise pendant que tu tapes. Rien n’est créé avant le clic sur « Ajouter ».', example: 'demain → 10 déc. · p2 → Haute · 15m → 15 min' },
+  { route: '/', target: '.simple-priorities .task-card', title: 'Une seule chose à la fois', text: 'Trois priorités maximum. Commence par la première, termine-la, puis reviens. Le reste peut attendre.', example: 'La première ligne est toujours la prochaine action.' },
+  { route: '/', target: '.briefing-strip', title: 'Le point du jour', text: 'Un résumé court : ce qui est prévu, ce qui bloque, et par quoi commencer. Ouvre-le quand tu es perdu.', example: 'Agenda, retards, habitudes, prochaine action.' },
+  { route: '/briefing', target: '.briefing-next', title: 'Le briefing complet', text: 'La page Briefing rassemble ton agenda, tes priorités, tes habitudes, ce qui est en retard ou bloqué, et une prochaine action. Ouvre-la quand tu ne sais plus où tu en es.', example: 'Matin : planifier. Soir : refermer la journée.' },
+  { route: '/tasks', target: '#quick-add-task', title: 'Toutes tes tâches', text: 'Ici tu retrouves tout, avec des vues : Aujourd’hui, En retard, Un jour, Terminé. Une tâche peut avoir un projet, une échéance, des sous-tâches et des commentaires.', example: 'Filtre par projet ou par priorité en Mode avancé.' },
+  { route: '/kanban', target: '.kanban-col', title: 'Le Kanban', text: 'La même liste, en colonnes À faire / En cours / Terminé. Glisse une carte pour la faire avancer, ou utilise les flèches au clavier.', example: 'Une seule carte en cours à la fois, c’est plus sain.' },
+  { route: '/projects', target: ['.page-toolbar', '.simple-projects .card', '.projects-grid .card', '.page'], title: 'Les projets', text: 'Un projet regroupe les actions qui servent le même résultat. Sa fiche montre la prochaine action, les blocages, les jalons et la progression.', example: 'Crée un projet seulement si plusieurs actions vont ensemble.' },
+  { route: '/calendar', target: '.view-toggle', title: 'Le calendrier', text: 'Ce qui est prévu, par mois, semaine ou agenda. Les événements, échéances et entrées de journal se retrouvent au même endroit. Tu peux importer un emploi du temps ICS.', example: 'Mois pour voir loin, agenda pour voir proche.' },
+  { route: '/notes', target: '[data-action="create-note"]', title: 'Les notes', text: 'Des notes Markdown libres : idées, cours, comptes rendus. Tu peux les relier avec [[Note]], ajouter des checklists et retrouver les backlinks.', example: 'Notes = savoir. Tâches = actions.' },
+  { route: '/focus', target: ['.timer-display', '.timer-ring', '.focus-timer-card'], title: 'Le focus', text: 'Un minuteur Pomodoro avec des pauses, une intention, un résultat et la liste des interruptions. Associe une tâche pour compter le temps passé.', example: '25 min de travail, 5 min de pause.' },
+  { route: '/settings', target: ['#settings-account h2', '#settings-account'], title: 'Les réglages', text: 'Thème, simplicité, compte, notifications, import d’emploi du temps et sauvegarde sont ici. Le Mode simple n’affiche que l’essentiel ; le Mode avancé débloque le reste.', example: 'Compte : synchroniser entre appareils.' },
+  { route: '/', target: null, title: 'À toi de jouer', text: 'Choisis un premier pas. Tu pourras revenir au tutoriel depuis Aide ou Ctrl+K.', final: true },
 ];
 
 const PAD = 6;
@@ -58,9 +68,9 @@ function ensureHome() {
 
 function stepTarget(step) {
   if (!step.target) return null;
-  const small = window.matchMedia?.('(max-width: 900px), (pointer: coarse)')?.matches;
-  const selector = step.target === '.sidebar-nav' && small ? '.mobile-bottom-nav' : step.target;
-  return document.querySelector(selector);
+  const selectors = Array.isArray(step.target) ? step.target : [step.target];
+  for (const selector of selectors) { const el = document.querySelector(selector); if (el) return el; }
+  return null;
 }
 
 function renderCard() {
@@ -73,6 +83,13 @@ function renderCard() {
     <h3 id="tour-title">${step.title}</h3>
     <p class="tour-text">${step.text}</p>
     ${step.example ? `<p class="tour-example"><span>Exemple</span><code>${step.example}</code></p>` : ''}
+    ${step.final ? `<div class="tour-final-actions">
+      <button class="btn btn-primary btn-sm" type="button" data-tour-action="capture">Essayer : ajouter une action</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-tour-action="project">Créer un projet</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-tour-action="journal">Écrire le journal</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-tour-action="focus">Lancer un focus</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-tour-action="account">Créer un compte</button>
+    </div>` : ''}
     <div class="tour-actions">
       <span class="tour-dots" aria-hidden="true">${dots}</span>
       ${stepIndex > 0 ? `<button class="btn btn-ghost btn-sm" type="button" data-tour="prev">Précédent</button>` : ''}
@@ -114,10 +131,15 @@ function place() {
 
   if (!target) {
     spot.hidden = true;
-    card.classList.add('centered');
-    card.style.left = '';
-    card.style.top = '';
-    card.style.bottom = '';
+    card.classList.remove('centered', 'centered-bottom');
+    // Positionnement explicite : plus fiable que de compter sur une transform CSS.
+    const centeredWidth = Math.min(370, vw - 24);
+    card.style.width = `${centeredWidth}px`;
+    const centeredHeight = card.offsetHeight;
+    card.style.left = `${Math.round((vw - centeredWidth) / 2)}px`;
+    card.style.top = `${Math.max(MARGIN, Math.round((vh - centeredHeight) / 2))}px`;
+    card.style.right = 'auto';
+    card.style.bottom = 'auto';
     const cr = card.getBoundingClientRect();
     placeMascot(cr.left, cr.top, cr.width, cr.height, null, vw, vh);
     return;
@@ -139,10 +161,12 @@ function place() {
   spot.style.height = `${Math.max(24, Math.min(rect.height + PAD * 2, vh - spotTop - 4))}px`;
 
   if (isSmall) {
-    card.classList.add('centered-bottom');
-    card.style.left = '';
-    card.style.top = '';
-    card.style.bottom = '';
+    card.classList.remove('centered', 'centered-bottom');
+    card.style.left = '12px';
+    card.style.right = '12px';
+    card.style.top = 'auto';
+    card.style.bottom = '12px';
+    card.style.width = 'auto';
     const cr = card.getBoundingClientRect();
     placeMascot(cr.left, cr.top, cr.width, cr.height, rect, vw, vh);
     return;
@@ -156,6 +180,7 @@ function place() {
   const cardTop = clamp(position.top, MARGIN, vh - cardHeight - MARGIN);
   card.style.left = `${cardLeft}px`;
   card.style.top = `${cardTop}px`;
+  card.style.right = 'auto';
   card.style.bottom = 'auto';
   placeMascot(cardLeft, cardTop, cardWidth, cardHeight, rect, vw, vh);
 }
@@ -203,9 +228,13 @@ function schedulePlace() {
   requestAnimationFrame(() => { rafPending = false; place(); });
 }
 
-function update() {
-  renderCard();
+async function update() {
   const step = STEPS[stepIndex];
+  if (step.route) { navigate(step.route); await sleep(240); }
+  renderCard();
+  const mascotEl = overlay?.querySelector('.tour-mascot');
+  mascotEl?.classList.toggle('waving', !!step.intro);
+  mascotEl?.classList.toggle('celebrating', !!step.final);
   const target = stepTarget(step);
   if (target && step.prepare) {
     const details = target.closest?.('details') || (target.tagName === 'DETAILS' ? target : null);
@@ -215,6 +244,7 @@ function update() {
   requestAnimationFrame(() => {
     place();
     overlay?.querySelector('[data-tour="next"]')?.focus({ preventScroll: true });
+    setTimeout(schedulePlace, 450); // les pages qui se re-rendent après montage
   });
 }
 
@@ -226,6 +256,16 @@ function next() {
 
 function prev() {
   if (stepIndex > 0) { stepIndex--; update(); }
+}
+
+function runFinalAction(action) {
+  setSettings({ tourDone: true });
+  closeTour();
+  if (action === 'capture') document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'task' } }));
+  else if (action === 'project') document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'project' } }));
+  else if (action === 'journal') navigate(`/journal/${todayStr()}`);
+  else if (action === 'focus') navigate('/focus');
+  else if (action === 'account') openAccountModal();
 }
 
 function finish() {
@@ -280,6 +320,8 @@ export async function openTour() {
   document.body.appendChild(overlay);
 
   overlay.addEventListener('click', (event) => {
+    const finalAction = event.target.closest('[data-tour-action]');
+    if (finalAction) { runFinalAction(finalAction.dataset.tourAction); return; }
     const btn = event.target.closest('[data-tour]');
     if (!btn) return;
     if (btn.dataset.tour === 'next') next();

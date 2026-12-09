@@ -601,6 +601,13 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .tour-dots { display: flex; gap: 4px; margin-right: auto; }
 .tour-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--panel-3); }
 .tour-dot.active { background: var(--accent); }
+.tour-final-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.tour-final-actions .btn:first-child { grid-column: 1 / -1; }
+@media (max-width: 420px) { .tour-final-actions { grid-template-columns: 1fr; } .tour-final-actions .btn:first-child { grid-column: auto; } }
+.tour-mascot.waving .mascot-arm-rest { transform-box: view-box; transform-origin: 27px 58px; animation: mascot-wave .5s ease-in-out infinite; }
+@keyframes mascot-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-24deg); } }
+.tour-mascot.celebrating .mascot-figure { animation: mascot-jump .55s var(--ease) 3; }
+@keyframes mascot-jump { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-9px); } }
 
 /* mascotte vivante : elle marche, cligne, regarde et pointe */
 .tour-mascot {
