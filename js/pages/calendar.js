@@ -1,5 +1,7 @@
 // pages/calendar.js — calendrier mensuel + agenda + événements
-import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, formatDateShortFr, startOfWeek, FR_DAYS_SHORT, FR_DAYS, FR_MONTHS, pickColor, readFileAsText } from '../core.js';
+import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, formatDateShortFr, formatISODate, startOfWeek, FR_DAYS_SHORT, FR_DAYS, FR_MONTHS, pickColor, readFileAsText } from '../core.js';
+import { parsePlan, describePlan } from '../planParse.js';
+import { askAssistant } from '../assistant.js';
 import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed } from '../store.js';
 import { icon } from '../icons.js';
 import { emptyState, openModal, field, input, textarea, select, toast, formData, confirmDialog } from '../components.js';
@@ -10,11 +12,49 @@ import { parseICS } from '../ics.js';
 
 // Un seul index par rendu de calendrier, au lieu de refiltrer toutes les données pour chaque jour.
 let calendarItemsIndex = null;
+let calendarEventIndex = null;
+
+// Étend une série (quotidienne, hebdo, mensuelle…) sur une fenêtre raisonnable.
+function expandEventDates(event, horizonMonths = 18) {
+  const repeat = event.repeat || 'none';
+  if (!event.date) return [];
+  if (repeat === 'none') return [event.date];
+  const today = todayStr();
+  const rangeStart = addDays(today, -120);
+  const limit = addMonths(today, horizonMonths);
+  const advance = (d) => {
+    if (repeat === 'daily') return addDays(d, 1);
+    if (repeat === 'weekdays') { let x = addDays(d, 1); while ([0, 6].includes(new Date(x + 'T12:00:00').getDay())) x = addDays(x, 1); return x; }
+    if (repeat === 'weekly') return addDays(d, 7);
+    if (repeat === 'monthly') return addMonths(d, 1);
+    if (repeat === 'yearly') { const dt = new Date(d + 'T12:00:00'); dt.setFullYear(dt.getFullYear() + 1); return formatISODate(dt); }
+    return '';
+  };
+  let cursor = event.date; let guard = 0;
+  while (cursor && cursor < rangeStart && guard++ < 4000) cursor = advance(cursor);
+  const dates = [];
+  while (cursor && cursor <= limit && guard++ < 6000) { dates.push(cursor); cursor = advance(cursor); }
+  return dates;
+}
+
+function eventsForDate(date) {
+  if (calendarEventIndex) return calendarEventIndex.get(date) || [];
+  return [];
+}
 
 function buildItemsIndex(s) {
   const map = new Map();
+  const events = new Map();
   const push = (date, item) => { if (!date) return; const list = map.get(date); if (list) list.push(item); else map.set(date, [item]); };
-  for (const e of s.events) push(e.date, { kind: 'event', id: e.id, title: e.title || 'Sans titre', color: e.color || 'var(--accent)', time: e.startTime || '', type: 'event', ref: e });
+  for (const e of s.events) {
+    for (const date of expandEventDates(e)) {
+      push(date, { kind: 'event', id: e.id, title: e.title || 'Sans titre', color: e.color || 'var(--accent)', time: e.startTime || '', type: 'event', ref: e });
+      const list = events.get(date); const occurrence = { ...e, date, occurrence: date !== e.date };
+      if (list) list.push(occurrence); else events.set(date, [occurrence]);
+    }
+  }
+  for (const list of events.values()) list.sort((a, b) => (a.startTime || '99').localeCompare(b.startTime || '99'));
+  calendarEventIndex = events;
   for (const t of s.tasks) {
     if (t.dueDate) push(t.dueDate, { kind: 'task-due', id: t.id, title: t.title, color: t.status === 'done' ? 'var(--success)' : '#fbbf24', time: '', done: t.status === 'done', type: 'task', ref: t });
     if (t.scheduledDate && t.scheduledDate !== t.dueDate) push(t.scheduledDate, { kind: 'task-scheduled', id: t.id, title: t.title, color: '#60a5fa', time: '', type: 'task', ref: t });
@@ -32,7 +72,7 @@ function itemsForDate(date, s) {
 
 function renderDayPanel(date, s) {
   const items = itemsForDate(date, s);
-  const events = s.events.filter((e) => e.date === date);
+  const events = eventsForDate(date);
   const tasksDue = s.tasks.filter((t) => t.dueDate === date);
   const tasksScheduled = s.tasks.filter((t) => t.scheduledDate === date && t.scheduledDate !== t.dueDate);
   const journal = s.journal.find((j) => j.date === date);
@@ -51,7 +91,7 @@ function renderDayPanel(date, s) {
     ${events.length ? `<h3 class="day-subtitle">Événements</h3><ul class="event-list">${events.map((e) => `
         <li class="event-item" style="--event-color:${e.color || 'var(--accent)'}">
           <div class="event-time">${e.startTime || ''}${e.endTime ? '–' + e.endTime : ''}</div>
-          <div class="event-body"><strong>${escapeHtml(e.title || 'Sans titre')}</strong>${e.description ? `<p class="muted small">${escapeHtml(e.description)}</p>` : ''}</div>
+          <div class="event-body"><strong>${escapeHtml(e.title || 'Sans titre')}</strong>${e.repeat && e.repeat !== 'none' ? `<span class="chip">série</span>` : ''}${e.description ? `<p class="muted small">${escapeHtml(e.description)}</p>` : ''}</div>
           <div class="event-actions"><button class="icon-btn" data-action="event-reminder" data-id="${e.id}" aria-label="Ajouter un rappel">🔔</button><button class="icon-btn" data-action="edit-event" data-id="${e.id}" aria-label="Modifier">${icon('edit')}</button><button class="icon-btn" data-action="delete-event" data-id="${e.id}" aria-label="Supprimer">${icon('trash')}</button></div>
         </li>`).join('')}</ul>` : ''}
 
@@ -81,6 +121,11 @@ export function eventFormModal(event = null, presetDate = '') {
   const projects = getState().projects.filter((p) => p.status !== 'archived');
   const body = `
     <form id="event-form">
+      <label class="field plan-assistant"><span class="field-label">Planifier en une phrase <span class="muted">(facultatif)</span></span>
+        <input class="input" id="plan-phrase" placeholder="Ex. cours de maths mardi 14h pendant 1h toutes les semaines" autocomplete="off">
+        <span class="field-hint" id="plan-preview">Titre, date, heure et fréquence se remplissent tout seuls.</span>
+      </label>
+      <div class="plan-assistant-actions"><button class="btn btn-ghost btn-sm" type="button" id="plan-ai">Interpréter avec l’IA</button></div>
       ${field('Titre', input('title', e.title || '', { required: true, placeholder: 'Nom de l’événement' }))}
       <div class="form-row">
         ${field('Date', input('date', e.date || presetDate || todayStr(), { type: 'date', required: true }))}
@@ -90,7 +135,10 @@ export function eventFormModal(event = null, presetDate = '') {
         ${field('Début', input('startTime', e.startTime || '', { type: 'time' }))}
         ${field('Fin', input('endTime', e.endTime || '', { type: 'time' }))}
       </div>
-      ${field('Projet lié', select('projectId', projects.map((p) => ({ value: p.id, label: p.name })), e.projectId || '', { placeholder: 'Aucun' }))}
+      <div class="form-row">
+        ${field('Projet lié', select('projectId', projects.map((p) => ({ value: p.id, label: p.name })), e.projectId || '', { placeholder: 'Aucun' }))}
+        ${field('Répéter', select('repeat', [{ value: 'none', label: 'Jamais' }, { value: 'daily', label: 'Tous les jours' }, { value: 'weekdays', label: 'Jours ouvrés' }, { value: 'weekly', label: 'Toutes les semaines' }, { value: 'monthly', label: 'Tous les mois' }, { value: 'yearly', label: 'Tous les ans' }], e.repeat || 'none'))}
+      </div>
       ${field('Description', textarea('description', e.description || '', { rows: 3 }))}
       <div class="modal-footer-inline"><button type="submit" class="btn btn-primary">${isEdit ? 'Enregistrer' : 'Ajouter'}</button></div>
     </form>`;
@@ -99,6 +147,35 @@ export function eventFormModal(event = null, presetDate = '') {
     className: 'modal-md',
     onMount: (overlay, close) => {
       const form = overlay.querySelector('#event-form');
+      const phrase = overlay.querySelector('#plan-phrase');
+      const setField = (name, value) => { const el = form.querySelector(`[name="${name}"]`); if (el && value) el.value = value; };
+      const applyPlan = (plan) => {
+        if (plan.title) setField('title', plan.title);
+        setField('date', plan.date);
+        setField('startTime', plan.startTime);
+        setField('repeat', plan.repeat);
+        form.querySelector('[name="endTime"]').value = plan.endTime || '';
+        const preview = overlay.querySelector('#plan-preview');
+        if (preview) preview.textContent = describePlan(plan);
+      };
+      phrase?.addEventListener('input', () => {
+        const raw = phrase.value.trim();
+        const preview = overlay.querySelector('#plan-preview');
+        if (!raw) { if (preview) preview.textContent = 'Titre, date, heure et fréquence se remplissent tout seuls.'; return; }
+        applyPlan(parsePlan(raw));
+      });
+      overlay.querySelector('#plan-ai')?.addEventListener('click', async () => {
+        const raw = (phrase?.value || '').trim(); if (!raw) return;
+        const button = overlay.querySelector('#plan-ai');
+        button.disabled = true; const label = button.textContent; button.textContent = 'Je réfléchis…';
+        try {
+          const context = getState().events.filter((event) => event.date >= todayStr()).slice(0, 10).map((event) => ({ title: event.title, date: event.date, time: event.startTime || '' }));
+          const plan = await askAssistant(raw, context);
+          if (plan.action === 'add_event') applyPlan(plan);
+          else toast('Je n’ai pas compris. Reformule ou remplis les champs.', 'info');
+        } catch (error) { toast(`${error.message} J’utilise la compréhension locale.`, 'warning', 6000); }
+        finally { button.disabled = false; button.textContent = label; }
+      });
       form.addEventListener('submit', (ev) => {
         ev.preventDefault();
         const data = formData(form);
@@ -109,6 +186,7 @@ export function eventFormModal(event = null, presetDate = '') {
           endTime: data.endTime || '',
           color: data.color || pickColor(0),
           projectId: data.projectId || '',
+          repeat: data.repeat || 'none',
           description: data.description || '',
         };
         if (isEdit) { updateEvent(event.id, payload); toast('Événement enregistré', 'success'); }

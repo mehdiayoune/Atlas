@@ -131,6 +131,23 @@ Un compte e-mail + mot de passe permet de retrouver son carnet sur un autre appa
 
 Les comptes sont indépendants du push : on peut utiliser l’un, l’autre, ou les deux.
 
+## Assistant IA (optionnel)
+
+La clé du fournisseur ne va **jamais** dans le navigateur : l’app appelle `/api/atlas?action=assistant`, qui appelle le fournisseur.
+
+```text
+ATLAS_AI_URL     endpoint compatible OpenAI, ex. https://api.groq.com/openai/v1/chat/completions
+ATLAS_AI_KEY     la clé du fournisseur
+ATLAS_AI_MODEL   ex. llama-3.1-8b-instant
+```
+
+Exemple gratuit : Groq, OpenRouter (modèles gratuits) ou Mistral. Les quotas dépendent du fournisseur.
+
+- Sans ces variables, l’app utilise la **compréhension locale** des phrases (`planParse.js`) : aucun appel réseau.
+- Ce qui est envoyé au fournisseur : la phrase de l’utilisateur et au plus 10 titres/dates d’événements à venir. **Pas le reste du carnet.**
+- La réponse du modèle est validée côté serveur (date, heure, fréquence, longueur) avant d’être proposée.
+- Rien n’est appliqué sans confirmation dans le formulaire.
+
 ## Limites honnêtes
 
 - **0 €** repose sur les offres gratuites de Vercel et Upstash : les quotas peuvent évoluer.

@@ -578,6 +578,90 @@ def do_pull_state(handler):
     return 200, {'state': record.get('state'), 'revision': int(record.get('revision') or 0), 'updatedAt': record.get('updatedAt') or ''}
 
 
+# ---------- assistant IA (clé uniquement côté serveur) ----------
+def call_ai(url: str, key: str, payload: dict) -> dict:
+    request = urllib.request.Request(
+        url, data=json.dumps(payload).encode(), method='POST',
+        headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
+    )
+    with urllib.request.urlopen(request, timeout=25) as response:
+        return json.loads(response.read().decode() or '{}')
+
+
+def extract_json(text: str):
+    raw = str(text or '').strip()
+    if raw.startswith('```'):
+        raw = raw.strip('`')
+        if raw.lower().startswith('json'):
+            raw = raw[4:]
+    start = raw.find('{'); end = raw.rfind('}')
+    if start == -1 or end <= start:
+        return None
+    try:
+        return json.loads(raw[start:end + 1])
+    except Exception:
+        return None
+
+
+def sanitize_plan(plan: dict) -> dict:
+    import re
+    if not isinstance(plan, dict) or plan.get('action') != 'add_event':
+        return {'action': 'none'}
+    date = str(plan.get('date') or '')
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
+        return {'action': 'none'}
+    time_ok = lambda value: (not value) or bool(re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', str(value)))
+    start = str(plan.get('startTime') or '')
+    end = str(plan.get('endTime') or '')
+    if not time_ok(start) or not time_ok(end):
+        start = end = ''
+    repeat = str(plan.get('repeat') or 'none')
+    if repeat not in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'):
+        repeat = 'none'
+    title = str(plan.get('title') or '').strip()[:200]
+    if not title:
+        return {'action': 'none'}
+    return {'action': 'add_event', 'title': title, 'date': date, 'startTime': start, 'endTime': end, 'repeat': repeat}
+
+
+def do_assistant(handler):
+    device = authenticate(handler, create=True)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    used = int(redis('INCR', 'atlas:rl:ai:' + device['id']) or 0)
+    if used == 1:
+        redis('EXPIRE', 'atlas:rl:ai:' + device['id'], 86400)
+    if used > 40:
+        return 429, {'error': 'Limite d’assistant atteinte pour aujourd’hui'}
+    body = parse_body(handler)
+    text = str(body.get('text') or '').strip()[:1000]
+    if not text:
+        return 400, {'error': 'Demande vide'}
+    url, key, model = env('ATLAS_AI_URL'), env('ATLAS_AI_KEY'), env('ATLAS_AI_MODEL')
+    if not (url and key and model):
+        return 501, {'error': 'Assistant IA non configuré'}
+    if not url.startswith('https://'):
+        return 500, {'error': 'Configuration IA invalide'}
+    context = body.get('context') if isinstance(body.get('context'), list) else []
+    context_text = '\n'.join(f"- {str(x.get('date', ''))} {str(x.get('time', ''))} {str(x.get('title', ''))[:120]}" for x in context[:15] if isinstance(x, dict))
+    system = (
+        'Tu es l’assistant de planification d’Atlas, une app française. '
+        f'Aujourd’hui : {now_utc().date().isoformat()}. '
+        'Réponds UNIQUEMENT par un objet JSON, sans texte autour. '
+        'Pour ajouter un événement : {"action":"add_event","title":"...","date":"YYYY-MM-DD","startTime":"HH:MM","endTime":"HH:MM","repeat":"none|daily|weekdays|weekly|monthly|yearly"}. '
+        'Si tu ne comprends pas : {"action":"none"}. '
+        'N’invente jamais une date passée pour une demande future. Ne supprime rien.'
+        + (f'\nÉvénements à venir :\n{context_text}' if context_text else '')
+    )
+    try:
+        response = call_ai(url, key, {'model': model, 'temperature': 0, 'max_tokens': 300, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]})
+    except Exception:
+        return 502, {'error': 'Le service IA ne répond pas'}
+    content = ((response.get('choices') or [{}])[0].get('message') or {}).get('content') or ''
+    plan = extract_json(content)
+    return 200, sanitize_plan(plan) if plan else {'action': 'none'}
+
+
 # ---------- actions ----------
 def parse_body(handler) -> dict:
     length = int(handler.headers.get('Content-Length') or 0)
@@ -739,6 +823,8 @@ def route(method: str, action: str, handler):
         return do_me(handler)
     if action == 'reset' and method == 'POST':
         return do_reset(handler)
+    if action == 'assistant' and method == 'POST':
+        return do_assistant(handler)
     if action == 'sync-state' and method == 'POST':
         return do_push_state(handler)
     if action == 'state' and method == 'GET':

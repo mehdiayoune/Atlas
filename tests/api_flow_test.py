@@ -23,6 +23,7 @@ os.environ['ATLAS_CRON_SECRET'] = 'cron-secret-test'
 import atlas  # noqa: E402
 
 memory = {}
+counters = {}
 
 
 def fake_redis(*args):
@@ -32,6 +33,9 @@ def fake_redis(*args):
     if command == 'SET':
         memory[args[1]] = args[2]
         return 'OK'
+    if command == 'INCR':
+        counters[args[1]] = counters.get(args[1], 0) + 1
+        return counters[args[1]]
     if command in ('EXPIRE', 'SADD', 'SREM'):
         return 1
     if command == 'SMEMBERS':
@@ -79,6 +83,28 @@ assert status == 200 and data['devices'] == 0, (status, data)
 
 status, data = call('/api/atlas')
 assert status == 400, (status, data)
+
+# --- assistant IA : le fournisseur est simulé, la clé ne quitte pas le serveur ---
+os.environ['ATLAS_AI_URL'] = 'https://ai.example/v1/chat/completions'
+os.environ['ATLAS_AI_KEY'] = 'cle-de-test'
+os.environ['ATLAS_AI_MODEL'] = 'modele-de-test'
+
+
+def fake_ai(url, key, payload):
+    return {'choices': [{'message': {'content': '{"action":"add_event","title":"Cours de maths","date":"2026-12-15","startTime":"14:00","endTime":"15:00","repeat":"weekly"}'}}]}
+
+
+atlas.call_ai = fake_ai
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'cours de maths mardi 14h'}, token)
+assert status == 200 and data['action'] == 'add_event' and data['title'] == 'Cours de maths' and data['repeat'] == 'weekly', (status, data)
+
+atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': 'pas du json'}}]}
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'n’importe quoi'}, token)
+assert status == 200 and data['action'] == 'none', (status, data)
+
+atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': '{"action":"add_event","title":"X","date":"hier"}'}}]}
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'date invalide'}, token)
+assert status == 200 and data['action'] == 'none', (status, data)
 
 server.shutdown()
 print('API FLOW OK')

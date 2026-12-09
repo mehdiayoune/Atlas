@@ -39,7 +39,8 @@ assert status == 200 and data == {'ok': True}, (status, data)
 status, data = call('/api/atlas?action=config')
 assert status == 200 and data['push'] is True and len(data['vapidPublicKey']) > 60, (status, data)
 
-status, data = call('/api/atlas?action=sync', method='POST', body='{}')
+# feed exige un appareil déjà connu (aucun jeton ici).
+status, data = call('/api/atlas?action=feed')
 assert status == 401, (status, data)
 
 status, data = call('/api/atlas?action=cron')
