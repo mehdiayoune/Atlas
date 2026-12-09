@@ -24,12 +24,8 @@ function renderKanbanCard(t, s) {
       </div>
       ${renderTags((t.tags || []).slice(0, 3))}
       ${subs.length ? `<div class="mini-progress" title="${subDone}/${subs.length}"><div class="mini-progress-fill" style="width:${Math.round((subDone / subs.length) * 100)}%"></div></div>` : ''}
-      <div class="kanban-card-controls">
+      <div class="kanban-card-controls" data-touch-only>
         <button class="kanban-move-btn" type="button" data-move="prev" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne précédente" ${t.status === TASK_STATUSES[0].value ? 'disabled' : ''}>${icon('chevron-left')}</button>
-        <select class="kanban-move-select" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers">
-          <option value="">Déplacer vers…</option>
-          ${TASK_STATUSES.filter((x) => x.value !== t.status).map((x) => `<option value="${x.value}">${x.emoji} ${x.label}</option>`).join('')}
-        </select>
         <button class="kanban-move-btn" type="button" data-move="next" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne suivante" ${t.status === TASK_STATUSES[TASK_STATUSES.length - 1].value ? 'disabled' : ''}>${icon('chevron-right')}</button>
       </div>
     </div>`;
@@ -71,7 +67,8 @@ export function renderKanban(params = {}, query = {}) {
       </div>
       <div class="toolbar-right"><button class="btn btn-primary" data-action="create-task">${icon('plus')} Nouvelle tâche</button></div>
     </div>
-    <p id="kanban-instructions" class="sr-only">Glisse une tâche, ou utilise le menu Déplacer vers. Avec le clavier : Tab atteint le menu, Entrée ouvre la tâche, M déplace le focus vers Déplacer vers.</p>
+    <p id="kanban-instructions" class="sr-only">Glisse une carte d’une colonne à l’autre. Au clavier : flèche gauche ou droite change la carte de colonne, Entrée ouvre la tâche. Sur écran tactile, des boutons de déplacement restent disponibles.</p>
+    <p class="kanban-hint muted small">Glisse une carte entre les colonnes. Au clavier : flèches gauche / droite.</p>
     <div class="kanban">${columns}</div>
     ${!tasks.length ? emptyState('kanban', 'Aucune tâche', 'Ajoute des tâches et organise-les par colonne.') : ''}
   </div>`;
@@ -123,8 +120,16 @@ export function mountKanban(root, params = {}, query = {}) {
     card.addEventListener('click', (e) => { if (e.target.closest('.kanban-move-select')) e.stopPropagation(); });
     card.addEventListener('keydown', (e) => {
       if (e.target !== card) return;
-      if (e.key === 'Enter') { e.preventDefault(); navigate(`/tasks/${card.dataset.taskId}`); }
-      if (e.key === 'm' || e.key === 'M') { e.preventDefault(); card.querySelector('.kanban-move-select')?.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); navigate(`/tasks/${card.dataset.taskId}`); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const t = getState().tasks.find((x) => x.id === card.dataset.taskId); if (!t) return;
+        const idx = TASK_STATUSES.findIndex((x) => x.value === t.status);
+        const nextIdx = e.key === 'ArrowRight' ? Math.min(TASK_STATUSES.length - 1, idx + 1) : Math.max(0, idx - 1);
+        if (nextIdx === idx) return;
+        setTaskStatus(t.id, TASK_STATUSES[nextIdx].value);
+        const announcer = document.getElementById('sr-announcer'); if (announcer) announcer.textContent = `« ${t.title || 'Tâche'} » déplacée vers ${TASK_STATUSES[nextIdx].label}.`;
+      }
     });
   });
 
