@@ -433,10 +433,12 @@ def route(method: str, action: str, handler):
         # Appel direct de Vercel Cron (/api/atlas) : seulement avec le secret.
         return do_cron(handler) if cron_authorized(handler) else (400, {'error': 'Action inconnue'})
     if action == 'config':
+        storage = bool(env('ATLAS_REDIS_URL') and env('ATLAS_REDIS_TOKEN'))
         try:
-            return 200, {'vapidPublicKey': vapid_public_key(), 'push': True}
+            public = vapid_public_key()
+            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage}
         except Exception:
-            return 200, {'vapidPublicKey': '', 'push': False}
+            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage}
     if action == 'health':
         return 200, {'ok': True}
     if action == 'sync' and method == 'POST':

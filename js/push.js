@@ -58,8 +58,11 @@ export function pushStatus() {
 
 export async function enablePushNotifications() {
   if (!pushSupported()) throw new Error('Notifications push non prises en charge par ce navigateur.');
-  const config = await api('config', { auth: false }).catch(() => ({ vapidPublicKey: '' }));
-  if (!config.vapidPublicKey) throw new Error('Le serveur de notifications n’est pas encore configuré.');
+  let config;
+  try { config = await api('config', { auth: false }); }
+  catch { throw new Error('Le serveur de notifications n’est pas joignable. Vérifie que le backend est déployé sur Vercel.'); }
+  if (!config.vapidPublicKey) throw new Error('Le serveur répond, mais les clés VAPID ne sont pas configurées sur Vercel.');
+  if (config.storage === false) throw new Error('Le stockage (Upstash) n’est pas configuré sur Vercel.');
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Permission refusée. Autorise les notifications dans le navigateur.');
   const registration = await navigator.serviceWorker.ready;
