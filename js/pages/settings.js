@@ -1,0 +1,232 @@
+// pages/settings.js — paramètres : profil, thème, accent, export/import, reset, exemples
+import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr } from '../core.js';
+import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate } from '../store.js';
+import { loadSampleData } from '../seed.js';
+import { toast, confirmDialog } from '../components.js';
+import { icon } from '../icons.js';
+import { kbd } from '../components.js';
+import { navigate, renderCurrent } from '../router.js';
+import { requestNotificationPermission } from '../reminders.js';
+import { buildICS } from '../ics.js';
+import { openOnboarding } from '../onboarding.js';
+import { canInstall, promptInstall, installHint } from '../install.js';
+
+const ACCENTS = [
+  { name: 'Violet', value: '#9b7cff' },
+  { name: 'Cyan', value: '#22d3ee' },
+  { name: 'Vert', value: '#34d399' },
+  { name: 'Orange', value: '#fb923c' },
+  { name: 'Rose', value: '#f472b6' },
+  { name: 'Bleu', value: '#60a5fa' },
+  { name: 'Jaune', value: '#facc15' },
+  { name: 'Rouge', value: '#f87171' },
+];
+
+let storageInfoPromise = null;
+
+function loadStorageInfoOnce() {
+  if (!storageInfoPromise) {
+    storageInfoPromise = Promise.allSettled([checkPersistentStorage(), refreshStorageEstimate()]).then(() => { renderCurrent(); });
+  }
+  return storageInfoPromise;
+}
+
+export function renderSettings() {
+  const s = getState();
+  const profile = s.profile;
+  const settings = s.settings;
+  const theme = profile.theme || 'dark';
+  const accent = profile.accent || '#9b7cff';
+  const size = rawStorageSize(); const saveStatus = getSaveStatus(); const quota = saveStatus.storageEstimate;
+  const reminderPermission = !('Notification' in window) ? 'unsupported' : Notification.permission;
+
+  const sections = [
+    ['settings-profile', 'Profil'], ['settings-simple', 'Simplicité'], ['settings-appearance', 'Apparence'],
+    ['settings-reminders', 'Rappels'], ['settings-data', 'Données'], ['settings-start', 'Démarrer'], ['settings-shortcuts', 'Raccourcis'],
+  ];
+
+  return `
+  <div class="page settings-page">
+    <nav class="settings-index" aria-label="Sections des paramètres">
+      ${sections.map(([id, label]) => `<button class="chip chip-btn" type="button" data-scroll-to="${id}">${label}</button>`).join('')}
+    </nav>
+
+    <section class="card" id="settings-profile">
+      <h2>Profil</h2>
+      <label class="field"><span class="field-label">Prénom / nom</span><input class="input" id="profile-name" value="${escapeHtml(profile.name || '')}" placeholder="Comment tu t’appelles ?"></label>
+      <p class="muted small">Utilisé pour te saluer. Tout reste enregistré <strong>uniquement sur cet appareil</strong> (localStorage), rien n’est envoyé en ligne.</p>
+    </section>
+
+    <section class="card simple-mode-setting" id="settings-simple" style="margin-top:16px">
+      <h2>Simplicité</h2>
+      <label class="checkbox-field simple-toggle"><input type="checkbox" id="simple-mode" ${settings.simpleMode !== false ? 'checked' : ''}> <strong>Mode simple</strong></label>
+      <p class="muted small">Moins de pages, moins de filtres, moins de décisions. Accueil : 3 priorités + un champ. Tout reste accessible en Mode avancé.</p>
+      <button class="btn btn-ghost btn-sm" type="button" data-action="enable-advanced" ${settings.simpleMode === false ? 'disabled' : ''}>Passer en Mode avancé</button>
+    </section>
+
+    <section class="card" id="settings-appearance" style="margin-top:16px">
+      <h2>Apparence</h2>
+      <div class="form-row">
+        <label class="field"><span class="field-label">Thème</span>
+          <select class="input" id="theme-select"><option value="dark" ${theme === 'dark' ? 'selected' : ''}>🌙 Sombre</option><option value="light" ${theme === 'light' ? 'selected' : ''}>☀️ Clair</option></select></label>
+        <label class="field"><span class="field-label">Couleur d’accent</span><input class="input input-color" type="color" id="accent-color" value="${accent}"></label>
+      </div>
+      <div class="chip-row">${ACCENTS.map((a) => `<button class="color-swatch ${a.value === accent ? 'active' : ''}" data-action="set-accent" data-color="${a.value}" style="background:${a.value}" title="${a.name}" aria-label="${a.name}"></button>`).join('')}</div>
+      <label class="checkbox-field" style="margin-top:12px"><input type="checkbox" id="reduce-motion" ${settings.reduceMotion ? 'checked' : ''}> Réduire les animations</label>
+    </section>
+
+    <section class="card reminder-settings" id="settings-reminders" style="margin-top:16px">
+      <h2>Rappels & notifications</h2>
+      <label class="checkbox-field"><input type="checkbox" id="reminders-enabled" ${settings.remindersEnabled !== false ? 'checked' : ''}> <strong>Rappels activés</strong></label>
+      <label class="checkbox-field"><input type="checkbox" id="browser-notifications" ${settings.browserNotifications ? 'checked' : ''}> Notifications navigateur / PWA</label>
+      <label class="checkbox-field"><input type="checkbox" id="reminder-sound" ${settings.reminderSound !== false ? 'checked' : ''}> Son</label>
+      <div class="form-row" style="margin-top:12px">
+        <label class="field"><span class="field-label">Snooze par défaut (min)</span><input class="input" type="number" id="reminder-snooze" min="1" max="1440" value="${Number(settings.reminderSnoozeMinutes) || 10}"></label>
+        <label class="field"><span class="field-label">Permission navigateur</span><input class="input" value="${reminderPermission}" disabled></label>
+      </div>
+      <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="request-notifications" ${reminderPermission === 'unsupported' || reminderPermission === 'denied' ? 'disabled' : ''}>Autoriser les notifications</button><a class="btn btn-ghost btn-sm" href="#/reminders">Centre des rappels</a></div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+      <label class="checkbox-field"><input type="checkbox" id="daily-digest" ${settings.dailyDigest ? 'checked' : ''}> Briefing quotidien</label>
+      <label class="field"><span class="field-label">Heure du briefing</span><input class="input" type="time" id="daily-digest-time" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"></label>
+      <p class="muted small">Les notifications exactes au navigateur fermé nécessitent un backend + push. Sans serveur, Atlas rattrape les rappels à la réouverture.</p>
+    </section>
+
+    <section class="card" id="settings-data" style="margin-top:16px">
+      <h2>Données</h2>
+      <p class="muted small">Sauvegarde, restauration, export. Taille actuelle : <strong>${(size / 1024).toFixed(1)} Ko</strong>${quota?.usage ? ` · ${(quota.usage / 1024 / 1024).toFixed(1)} Mo utilisés` : ''}${quota?.quota ? ` / ${(quota.quota / 1024 / 1024).toFixed(0)} Mo disponibles` : ''}.</p>
+      <p class="save-status ${saveStatus.lastSaveError ? 'error' : 'ok'}" id="save-status">${saveStatus.lastSaveError ? `⚠️ Sauvegarde impossible : ${escapeHtml(saveStatus.lastSaveError)}` : `✓ Enregistré localement${saveStatus.lastSavedAt ? ` · ${escapeHtml(saveStatus.lastSavedAt.slice(11, 19))}` : ''}`}</p>
+      <div class="settings-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-action="request-persistence">Protéger contre l’éviction</button>
+        <button class="btn btn-primary" data-action="export-json">${icon('download')} Exporter (JSON)</button>
+        <button class="btn btn-ghost" data-action="import-json">${icon('upload')} Importer (JSON)</button>
+        <button class="btn btn-ghost" data-action="export-csv">${icon('download')} Exporter les tâches (CSV)</button>
+        <button class="btn btn-ghost" data-action="export-md">${icon('download')} Exporter le journal (Markdown)</button>
+        <button class="btn btn-ghost" data-action="export-ics">${icon('download')} Exporter calendrier + tâches + rappels (ICS)</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+      ${settings.lastBackupAt ? `<p class="muted small">Dernière sauvegarde : ${formatDateFr(settings.lastBackupAt.slice(0, 10))}</p>` : ''}
+    </section>
+
+    <section class="card" id="settings-start" style="margin-top:16px">
+      <h2>Démarrer</h2>
+      <p class="muted small">Refaire la prise en main, charger un exemple (ça remplace tout), ou repartir de zéro.</p>
+      <div class="settings-actions">
+        <button class="btn btn-ghost" type="button" data-action="open-onboarding">Refaire la prise en main</button>
+        <button class="btn btn-ghost" type="button" data-action="install-pwa">${icon('download')} Installer Atlas</button>
+        <button class="btn btn-ghost" data-action="load-sample">Charger des données d’exemple</button>
+        <button class="btn btn-danger" data-action="reset-all">${icon('trash')} Tout effacer</button>
+      </div>
+      <p class="muted small" style="margin-top:8px">${canInstall() ? 'Installation disponible dans ce navigateur.' : escapeHtml(installHint())}</p>
+    </section>
+
+    <section class="card" id="settings-shortcuts" style="margin-top:16px">
+      <h2>Raccourcis clavier</h2>
+      <div class="shortcuts-grid">
+        <div>${kbd('Ctrl', 'K')} <span>Palette de commandes</span></div>
+        <div>${kbd('N')} <span>Nouvelle tâche</span></div>
+        <div>${kbd('P')} <span>Nouveau projet</span></div>
+        <div>${kbd('J')} <span>Journal du jour</span></div>
+        <div>${kbd('/')} <span>Recherche</span></div>
+        <div>${kbd('?')} <span>Aide</span></div>
+        <div>${kbd('T')} <span>Changer de thème</span></div>
+        <div>${kbd('G')} <span>+ lettre : navigation (G P, G T…)</span></div>
+        <div>${kbd('Esc')} <span>Fermer</span></div>
+      </div>
+      <p><a class="btn btn-sm btn-ghost" href="#/help">Page d’aide complète →</a></p>
+    </section>
+  </div>`;
+}
+
+export function mountSettings(root) {
+  loadStorageInfoOnce();
+  root.querySelectorAll('[data-scroll-to]').forEach((btn) => btn.addEventListener('click', () => {
+    document.getElementById(btn.dataset.scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+  root.querySelector('#profile-name')?.addEventListener('change', (e) => { setProfile({ name: e.target.value.trim() }); toast('Profil enregistré', 'success'); });
+
+  root.querySelector('#simple-mode')?.addEventListener('change', (e) => { setSettings({ simpleMode: e.target.checked }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); });
+
+  root.querySelector('#theme-select')?.addEventListener('change', (e) => { setProfile({ theme: e.target.value }); applyTheme(); });
+  root.querySelector('#accent-color')?.addEventListener('input', (e) => { setProfile({ accent: e.target.value }); applyTheme(); });
+  root.querySelector('#reduce-motion')?.addEventListener('change', (e) => setSettings({ reduceMotion: e.target.checked }));
+
+  // Rappels
+  root.querySelector('#reminders-enabled')?.addEventListener('change', (e) => setSettings({ remindersEnabled: e.target.checked }));
+  root.querySelector('#browser-notifications')?.addEventListener('change', async (e) => { if (e.target.checked) await requestNotificationPermission(); else setSettings({ browserNotifications: false }); });
+  root.querySelector('#reminder-sound')?.addEventListener('change', (e) => setSettings({ reminderSound: e.target.checked }));
+  root.querySelector('#reminder-snooze')?.addEventListener('change', (e) => setSettings({ reminderSnoozeMinutes: Math.max(1, Number(e.target.value) || 10) }));
+  root.querySelector('#daily-digest')?.addEventListener('change', (e) => setSettings({ dailyDigest: e.target.checked }));
+  root.querySelector('#daily-digest-time')?.addEventListener('change', (e) => setSettings({ dailyDigestTime: e.target.value || '08:30' }));
+
+  root.querySelectorAll('[data-action="set-accent"]').forEach((btn) => btn.addEventListener('click', () => { setProfile({ accent: btn.dataset.color }); applyTheme(); }));
+
+  root.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (btn.dataset.action === 'set-accent') return;
+    if (action === 'enable-advanced') { setSettings({ simpleMode: false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); return; }
+    if (action === 'request-notifications') { await requestNotificationPermission(); return; }
+    if (action === 'open-onboarding') { openOnboarding(); return; }
+    if (action === 'install-pwa') {
+      if (!canInstall()) { toast(installHint(), 'info', 6000); return; }
+      const choice = await promptInstall();
+      toast(choice.outcome === 'accepted' ? 'Atlas installé' : 'Installation annulée', choice.outcome === 'accepted' ? 'success' : 'info');
+      renderCurrent();
+      return;
+    }
+    if (action === 'request-persistence') { const granted = await requestPersistentStorage(); await refreshStorageEstimate(); toast(granted ? 'Stockage persistant accordé' : 'Stockage persistant non accordé (sauvegarde JSON recommandée)', granted ? 'success' : 'warning'); renderCurrent(); return; }
+    if (action === 'export-json') {
+      const stamp = todayStr();
+      downloadFile(`atlas-backup-${stamp}.json`, exportJSON());
+      mutate((s) => { s.settings.lastBackupAt = new Date().toISOString(); });
+      toast('Sauvegarde téléchargée', 'success');
+    } else if (action === 'import-json') { root.querySelector('#import-file')?.click(); }
+    else if (action === 'export-csv') { downloadFile(`atlas-taches-${todayStr()}.csv`, tasksToCsv(), 'text/csv'); toast('CSV exporté', 'success'); }
+    else if (action === 'export-md') { downloadFile(`atlas-journal-${todayStr()}.md`, journalToMarkdown(), 'text/markdown'); toast('Journal exporté', 'success'); }
+    else if (action === 'export-ics') { downloadFile(`atlas-calendar-${todayStr()}.ics`, buildICS(getState()), 'text/calendar'); toast('Calendrier ICS exporté', 'success'); }
+    else if (action === 'load-sample') { if (await confirmDialog('Remplacer TOUTES tes données par des données d’exemple ?', { title: 'Charger des exemples', danger: true, confirmText: 'Charger' })) { loadSampleData(); toast('Données d’exemple chargées', 'success'); navigate('/'); } }
+    else if (action === 'reset-all') { if (await confirmDialog('Effacer définitivement toutes tes données ? Une sauvegarde JSON sera téléchargée avant.', { title: 'Tout effacer', danger: true, confirmText: 'Tout effacer' })) { downloadFile(`atlas-avant-effacement-${todayStr()}.json`, exportJSON()); resetAll(); toast('Données effacées ; sauvegarde téléchargée', 'success'); navigate('/'); } }
+  });
+
+  root.querySelector('#import-file')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      if (await confirmDialog('Remplacer tes données actuelles par le contenu de cette sauvegarde ? Une sauvegarde de l’état actuel sera téléchargée.', { title: 'Importer', danger: true, confirmText: 'Importer' })) {
+        downloadFile(`atlas-avant-import-${todayStr()}.json`, exportJSON());
+        const text = await readFileAsText(file);
+        importJSON(text);
+        toast('Données importées', 'success');
+      }
+    } catch (err) { toast('Fichier invalide : ' + err.message, 'error'); }
+    e.target.value = '';
+  });
+}
+
+function applyTheme() { document.dispatchEvent(new CustomEvent('atlas:applytheme')); }
+
+function csvEscape(v) { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
+
+function tasksToCsv() {
+  const s = getState();
+  const header = ['Titre', 'Statut', 'Priorité', 'Projet', 'Échéance', 'Créée', 'Terminée', 'Tags', 'Temps estimé (min)', 'Temps passé (min)', 'Sous-tâches', 'Description'];
+  const rows = s.tasks.map((t) => [
+    t.title, t.status, t.priority, s.projects.find((p) => p.id === t.projectId)?.name || '', t.dueDate || '',
+    (t.createdAt || '').slice(0, 10), (t.completedAt || '').slice(0, 10), (t.tags || []).join(';'), t.estimatedMinutes || 0, t.spentMinutes || 0,
+    `${(t.subtasks || []).filter((x) => x.done).length}/${(t.subtasks || []).length}`, (t.description || '').replace(/\n/g, ' '),
+  ]);
+  return [header, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
+}
+
+function journalToMarkdown() {
+  const s = getState();
+  const entries = [...s.journal].sort((a, b) => a.date.localeCompare(b.date));
+  let md = `# Journal — export Atlas\n\n`;
+  for (const j of entries) {
+    md += `## ${j.date}${j.title ? ` — ${j.title}` : ''}\n\n`;
+    md += `*Humeur : ${j.mood}/5 · Énergie : ${j.energy}/5${(j.tags || []).length ? ` · Tags : ${j.tags.join(', ')}` : ''}*\n\n`;
+    md += `${j.content || ''}\n\n---\n\n`;
+  }
+  return md;
+}
