@@ -444,7 +444,15 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .briefing-journal h3 { margin-bottom: 3px; }
 .briefing-journal p { margin: 0; }
 .briefing-shutdown { border-left: 3px solid var(--accent-2); }
-.briefing-footer { padding: 4px 0 8px; }
+.briefing-footer { padding: 4px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.briefing-week-dots { display: inline-flex; gap: 4px; }
+.briefing-week-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--panel-3); display: block; }
+.briefing-week-dots i.on { background: var(--accent); }
+.briefing-week-dots i.rest { outline: 1px dashed var(--border-strong); outline-offset: 1px; }
+.briefing-resurface { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-left: 3px solid var(--accent-2); }
+.briefing-resurface h3 { margin-bottom: 3px; }
+.briefing-resurface-title { font-weight: 600; margin: 4px 0 0; }
+.task-cue { display: block; color: var(--muted); font-size: .76rem; margin-top: 2px; }
 .briefing-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); }
 .briefing-strip-copy { display: flex; flex-direction: column; min-width: 0; }
 .briefing-strip-copy strong { font-size: .84rem; }

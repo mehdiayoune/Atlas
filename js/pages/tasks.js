@@ -411,6 +411,7 @@ export function renderTaskDetail(params = {}) {
               <select class="input" id="task-repeat-mode"><option value="schedule" ${(t.repeatMode || 'schedule') === 'schedule' ? 'selected' : ''}>Date prévue</option><option value="completion" ${t.repeatMode === 'completion' ? 'selected' : ''}>Date de complétion</option></select></label>
           </div>
           <label class="field"><span class="field-label">Tags</span><input class="input" id="task-tags" value="${escapeHtml((t.tags || []).join(', '))}" placeholder="tag1, tag2"></label>
+          <label class="field"><span class="field-label">Déclencheur (quand / après quoi ?)</span><input class="input" id="task-cue" value="${escapeHtml(t.cue || '')}" placeholder="Ex. après le café, en arrivant au cours…"><span class="field-hint">Une action accroche mieux à un moment précis qu’à une date vague.</span></label>
           <label class="checkbox-field"><input type="checkbox" id="task-blocked" ${t.blocked ? 'checked' : ''}> Tâche bloquée</label>
           <label class="field"><span class="field-label">Bloquant / qui / quoi attendu / prochaine action</span><input class="input" id="task-blocked-reason" value="${escapeHtml(t.blockedReason || '')}" placeholder="Ex. Attend réponse Paul ; relancer jeudi ; préparer…"></label>
 
@@ -518,6 +519,7 @@ export function mountTaskDetail(root, params = {}) {
   bind('#task-estimated', (v) => updateTask(id, { estimatedMinutes: Number(v) || 0 }));
   root.querySelector('#task-tags')?.addEventListener('change', (e) => updateTask(id, { tags: parseTags(e.target.value) }));
   root.querySelector('#task-blocked')?.addEventListener('change', (e) => updateTask(id, { blocked: e.target.checked }));
+  bind('#task-cue', (v) => updateTask(id, { cue: v }));
   bind('#task-blocked-reason', (v) => updateTask(id, { blockedReason: v }));
 
   root.querySelector('form[data-form="add-subtask"]')?.addEventListener('submit', (e) => {

@@ -316,6 +316,7 @@ export async function openTour() {
   overlay.className = 'tour-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Tutoriel Atlas');
   overlay.innerHTML = `<div class="tour-spotlight" aria-hidden="true"></div><div class="tour-mascot" aria-hidden="true">${mascot()}</div><div class="tour-card" tabindex="-1"></div>`;
   document.body.appendChild(overlay);
 

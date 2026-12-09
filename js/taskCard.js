@@ -32,6 +32,7 @@ export function renderTaskCard(t, s = getState(), opts = {}) {
       <button class="task-check ${done ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}" aria-label="${done ? 'Rouvrir' : 'Terminer'} la tâche" title="${done ? 'Rouvrir' : 'Terminer'}">${done ? '✔' : ''}</button>
       <div class="task-main">
         <a class="task-title" href="#/tasks/${t.id}">${escapeHtml(t.title || 'Sans titre')}</a>
+        ${t.cue ? `<span class="task-cue">↳ ${escapeHtml(t.cue)}</span>` : ''}
         <div class="task-meta">
           <span class="prio-dot" style="--prio-color:${prio.color}" title="Priorité ${prio.label}">${prio.emoji}</span>
           ${showProject && project ? `<a class="chip chip-project" href="#/projects/${project.id}" style="--chip-color:${project.color || 'var(--accent)'}">${escapeHtml(project.emoji || '📁')} ${escapeHtml(project.name)}</a>` : ''}

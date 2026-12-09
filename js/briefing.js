@@ -5,6 +5,45 @@ import { getState, toggleHabitDay, updateTask, isScheduled, isHabitDone, habitDa
 import { navigate } from './router.js';
 
 const PRIORITY_WEIGHT = { urgent: 4, high: 3, medium: 2, low: 1 };
+const RESURFACE_KEY = 'atlas-resurface-v1';
+
+function stableHash(text) { let h = 0; for (const c of String(text)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
+function readDismissed() { try { return JSON.parse(localStorage.getItem(RESURFACE_KEY) || '{}') || {}; } catch { return {}; } }
+function writeDismissed(value) { try { localStorage.setItem(RESURFACE_KEY, JSON.stringify(value || {})); } catch { /* noop */ } }
+
+// Une chose ancienne à redécouvrir, stable pour la journée, sans effet de bord au rendu.
+function pickResurface(s, today) {
+  const dismissed = readDismissed();
+  const candidates = [];
+  for (const n of s.notes || []) {
+    if (!(n.title || '').trim() || !n.updatedAt) continue;
+    if (String(n.updatedAt).slice(0, 10) > addDays(today, -7)) continue;
+    candidates.push({ kind: 'note', id: n.id, title: n.title, excerpt: String(n.content || '').replace(/[#*_>`\[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120), date: n.updatedAt });
+  }
+  for (const t of s.tasks || []) {
+    if (t.status === 'done' || t.dueDate || t.scheduledDate) continue;
+    if (!t.createdAt || String(t.createdAt).slice(0, 10) > addDays(today, -7)) continue;
+    candidates.push({ kind: 'task', id: t.id, title: t.title || 'Sans titre', excerpt: t.someday ? 'Idée mise de côté' : 'Action sans date', date: t.createdAt });
+  }
+  const available = candidates.filter((c) => !dismissed[c.id] || dismissed[c.id] < today);
+  if (!available.length) return null;
+  available.sort((a, b) => stableHash(today + a.id) - stableHash(today + b.id));
+  return available[0];
+}
+
+function activeDays(s, today) {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = addDays(today, -i);
+    const active = (s.tasks || []).some((t) => t.completedAt && todayStr(new Date(t.completedAt)) === day)
+      || (s.journal || []).some((j) => j.date === day && (((j.content || '').trim()) || ((j.title || '').trim())))
+      || (s.habits || []).some((h) => Number((h.logs || {})[day]) > 0)
+      || (s.focusSessions || []).some((f) => todayStr(new Date(f.startedAt)) === day);
+    const rest = (s.habits || []).some((h) => Number((h.logs || {})[day]) === -1);
+    days.push({ day, active, rest });
+  }
+  return { days, count: days.filter((d) => d.active).length };
+}
 
 function openTasks(s) { return s.tasks.filter((t) => t.status !== 'done'); }
 
@@ -58,6 +97,7 @@ export function buildBriefing(s = getState(), now = new Date()) {
     date: today, at: now.toISOString(), period, headline, oneLine,
     nextAction, priorities, schedule, habits, overdue, blocked, doneToday, focusToday,
     remaining: open.length, journalToday, journalPrompt, tomorrow, tomorrowItems,
+    resurface: pickResurface(s, today), activeDays: activeDays(s, today),
     counts: { schedule: schedule.length, habits: habits.length, habitsDone: habits.filter((h) => h.done).length },
   };
 }
@@ -128,6 +168,19 @@ export function renderBriefing() {
       <a class="btn btn-ghost btn-sm" href="#/journal/${today}">${b.journalToday ? 'Ouvrir le journal' : 'Écrire'}</a>
     </section>
 
+    ${b.resurface ? `
+    <section class="card briefing-resurface" aria-labelledby="briefing-resurface-title">
+      <div>
+        <h3 id="briefing-resurface-title">À redécouvrir</h3>
+        <p class="muted small">${b.resurface.kind === 'note' ? 'Une note ancienne' : 'Une action laissée de côté'}${b.resurface.excerpt ? ` : ${escapeHtml(b.resurface.excerpt)}` : ''}</p>
+        <p class="briefing-resurface-title">${escapeHtml(b.resurface.title)}</p>
+      </div>
+      <div class="briefing-actions">
+        <a class="btn btn-ghost btn-sm" href="#/${b.resurface.kind === 'note' ? 'notes' : 'tasks'}/${b.resurface.id}">Ouvrir</a>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="briefing-resurface-dismiss" data-id="${b.resurface.id}">Pas maintenant</button>
+      </div>
+    </section>` : ''}
+
     ${evening ? `
     <section class="card briefing-shutdown" aria-labelledby="briefing-tomorrow-title">
       <h3 id="briefing-tomorrow-title">Demain</h3>
@@ -136,7 +189,8 @@ export function renderBriefing() {
     </section>` : ''}
 
     <div class="briefing-footer">
-      <span class="muted small">${b.counts.habitsDone}/${b.counts.habits} habitudes, ${b.focusToday ? `${formatMinutes(b.focusToday)} de focus` : 'pas de focus enregistré'}</span>
+      <span class="muted small">${b.activeDays.count} jour${b.activeDays.count > 1 ? 's' : ''} actif${b.activeDays.count > 1 ? 's' : ''} sur 7 · ${b.counts.habitsDone}/${b.counts.habits} habitudes${b.focusToday ? ` · ${formatMinutes(b.focusToday)} de focus` : ''}</span>
+      <span class="briefing-week-dots" aria-hidden="true">${b.activeDays.days.map((d) => `<i class="${d.active ? 'on' : ''} ${d.rest ? 'rest' : ''}" title="${escapeHtml(formatDateShortFr(d.day))}"></i>`).join('')}</span>
     </div>
   </div>`;
 }
@@ -151,6 +205,13 @@ export function mountBriefing(root) {
     else if (action === 'briefing-start-focus') navigate(`/focus?task=${encodeURIComponent(id || '')}`);
     else if (action === 'briefing-schedule-tomorrow') updateTask(id, { scheduledDate: addDays(todayStr(), 1) });
     else if (action === 'briefing-write') document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'task' } }));
+    else if (action === 'briefing-resurface-dismiss') {
+      // Sept jours de répit, sans re-rendu immédiat qui remontrerait une autre carte.
+      const dismissed = readDismissed();
+      dismissed[id] = addDays(todayStr(), 7);
+      writeDismissed(dismissed);
+      btn.closest('.briefing-resurface')?.remove();
+    }
   });
 }
 

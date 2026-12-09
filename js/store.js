@@ -69,7 +69,7 @@ function normalizeState(raw) {
   const list = (value) => (Array.isArray(value) ? value : []);
   // réparations : un import malformé ne doit pas casser une page plus tard
   s.habits = s.habits.filter((h) => h && typeof h === 'object').map((h) => ({ target: 1, weekDays: [0, 1, 2, 3, 4, 5, 6], logs: {}, frequency: 'daily', emoji: '🔁', color: '#7c5cff', description: '', createdAt: nowIso(), archived: false, ...h, color: safeColor(h.color, '#7c5cff'), logs: (h && typeof h.logs === 'object' && h.logs) || {} }));
-  s.tasks = s.tasks.filter((t) => t && typeof t === 'object').map((t) => ({ ...t, subtasks: list(t.subtasks), comments: list(t.comments), tags: list(t.tags) }));
+  s.tasks = s.tasks.filter((t) => t && typeof t === 'object').map((t) => ({ ...t, cue: String(t.cue || ''), subtasks: list(t.subtasks), comments: list(t.comments), tags: list(t.tags) }));
   s.projects = s.projects.filter((p) => p && typeof p === 'object').map((p) => ({ ...p, color: safeColor(p.color, '#9b7cff'), milestones: list(p.milestones), links: list(p.links), tags: list(p.tags) }));
   s.goals = s.goals.filter((g) => g && typeof g === 'object').map((g) => ({ ...g, milestones: list(g.milestones), linkedProjectIds: list(g.linkedProjectIds) }));
   s.events = s.events.filter((e) => e && typeof e === 'object').map((e) => ({ ...e, color: safeColor(e.color, '#9b7cff') }));
@@ -347,6 +347,7 @@ export function createTask(data = {}) {
       repeatMode: 'schedule', // schedule ; l'occurrence suivante suit le calendrier, pas la date de clôture réelle
       blocked: false,
       blockedReason: '', // raison + qui / quoi attendu + prochaine action si besoin
+      cue: '', // déclencheur contextuel : « après le café », « en arrivant au cours »…
       tags: [],
       subtasks: [],
       comments: [],
