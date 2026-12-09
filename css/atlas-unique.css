@@ -524,6 +524,12 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 .kanban { min-width: 0; }
 .kanban-card { user-select: none; -webkit-user-drag: element; }
+.kanban-card-controls { display: flex; align-items: center; gap: 5px; margin-top: 8px; }
+.kanban-card-controls .kanban-move-select { flex: 1; min-width: 0; }
+.kanban-move-btn { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
+.kanban-move-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+.kanban-move-btn:disabled { opacity: .35; cursor: not-allowed; }
+.kanban-move-btn .icon { width: 14px; height: 14px; }
 .kanban-card .kanban-move-select { user-select: auto; }
 .kanban-col.drop-target { background: var(--panel-2); outline: 2px dashed var(--accent); outline-offset: -3px; border-radius: var(--radius-sm); }
 .kanban-card.dragging { opacity: .55; }

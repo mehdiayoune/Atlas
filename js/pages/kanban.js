@@ -24,10 +24,14 @@ function renderKanbanCard(t, s) {
       </div>
       ${renderTags((t.tags || []).slice(0, 3))}
       ${subs.length ? `<div class="mini-progress" title="${subDone}/${subs.length}"><div class="mini-progress-fill" style="width:${Math.round((subDone / subs.length) * 100)}%"></div></div>` : ''}
-      <select class="kanban-move-select" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers">
-        <option value="">Déplacer vers…</option>
-        ${TASK_STATUSES.filter((x) => x.value !== t.status).map((x) => `<option value="${x.value}">${x.emoji} ${x.label}</option>`).join('')}
-      </select>
+      <div class="kanban-card-controls">
+        <button class="kanban-move-btn" type="button" data-move="prev" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne précédente" ${t.status === TASK_STATUSES[0].value ? 'disabled' : ''}>${icon('chevron-left')}</button>
+        <select class="kanban-move-select" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers">
+          <option value="">Déplacer vers…</option>
+          ${TASK_STATUSES.filter((x) => x.value !== t.status).map((x) => `<option value="${x.value}">${x.emoji} ${x.label}</option>`).join('')}
+        </select>
+        <button class="kanban-move-btn" type="button" data-move="next" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne suivante" ${t.status === TASK_STATUSES[TASK_STATUSES.length - 1].value ? 'disabled' : ''}>${icon('chevron-right')}</button>
+      </div>
     </div>`;
 }
 
@@ -81,8 +85,23 @@ export function mountKanban(root, params = {}, query = {}) {
   root.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action="create-task"]');
     if (btn) { createTaskModal({ projectId: query.project || '' }); return; }
+    // Déplacement explicite : fonctionne à la souris, au clavier et au tactile, même sans drag.
+    const moveBtn = e.target.closest('[data-move]');
+    if (moveBtn) {
+      const id = moveBtn.dataset.id; const t = getState().tasks.find((x) => x.id === id);
+      if (t) {
+        const idx = TASK_STATUSES.findIndex((x) => x.value === t.status);
+        const nextIdx = moveBtn.dataset.move === 'next' ? Math.min(TASK_STATUSES.length - 1, idx + 1) : Math.max(0, idx - 1);
+        if (nextIdx !== idx) {
+          setTaskStatus(id, TASK_STATUSES[nextIdx].value);
+          const announcer = document.getElementById('sr-announcer');
+          if (announcer) announcer.textContent = `« ${t.title || 'Tâche'} » déplacée vers ${TASK_STATUSES[nextIdx].label}.`;
+        }
+      }
+      return;
+    }
     // clic sur carte (si pas de drag), sauf contrôles internes
-    if (e.target.closest('.kanban-move-select, .kanban-add, .kanban-move-btn')) return;
+    if (e.target.closest('.kanban-move-select, .kanban-add, .kanban-card-controls')) return;
     const card = e.target.closest('.kanban-card');
     if (card && !root._justDragged) navigate(`/tasks/${card.dataset.taskId}`);
   });
@@ -117,13 +136,20 @@ export function mountKanban(root, params = {}, query = {}) {
     form.reset();
   }));
 
+  // Pendant un drag de carte, neutraliser le comportement par défaut (texte collé, sélection).
+  root.addEventListener('dragover', (e) => { if (!draggingId) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch { /* noop */ } });
+  root.addEventListener('drop', (e) => { if (draggingId) e.preventDefault(); });
+
   // ---- Drag & drop ----
   root.querySelectorAll('.kanban-card').forEach((card) => {
     card.addEventListener('dragstart', (e) => {
       draggingId = card.dataset.taskId;
       root._justDragged = true;
+      e.stopPropagation();
       e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', draggingId);
+      // Type dédié : aucun texte/lien ne peut être collé dans un champ par accident.
+      try { e.dataTransfer.setData('application/x-atlas-task', draggingId); } catch { /* certains navigateurs limitent les types */ }
+      try { e.dataTransfer.setData('text/plain', ''); } catch { /* noop */ }
       card.classList.add('dragging');
     });
     card.addEventListener('dragend', () => {
@@ -141,7 +167,7 @@ export function mountKanban(root, params = {}, query = {}) {
     col.addEventListener('drop', (e) => {
       e.preventDefault(); e.stopPropagation();
       col.classList.remove('drop-target');
-      const id = e.dataTransfer.getData('text/plain') || draggingId;
+      const id = e.dataTransfer.getData('application/x-atlas-task') || e.dataTransfer.getData('text/plain') || draggingId;
       if (!id) return;
       const status = col.dataset.status;
       const s = getState();
