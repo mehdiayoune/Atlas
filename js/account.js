@@ -1,0 +1,244 @@
+// account.js — compte e-mail + synchronisation du carnet entre appareils.
+// Le serveur peut lire les données synchronisées : elles quittent l’appareil.
+// Le code de secours est la seule récupération si le mot de passe est oublié.
+import { getState, replaceState, onChange, exportJSON } from './store.js';
+import { openModal, toast, confirmDialog } from './components.js';
+import { downloadFile, todayStr } from './core.js';
+import { renderCurrent } from './router.js';
+
+const SESSION_KEY = 'atlas-session-v1';
+const SYNC_KEY = 'atlas-sync-v1';
+let syncTimer = null;
+
+export function getSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; } }
+function setSession(value) { if (value) localStorage.setItem(SESSION_KEY, JSON.stringify(value)); else localStorage.removeItem(SESSION_KEY); }
+export function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}'); } catch { return {}; } }
+function setSyncMeta(value) { localStorage.setItem(SYNC_KEY, JSON.stringify(value || {})); }
+export function accountStatus() { const session = getSession(); return { signedIn: !!session?.token, email: session?.email || '' }; }
+
+async function api(action, { method = 'GET', body = null, auth = true } = {}) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  const session = getSession();
+  if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`;
+  const response = await fetch(`/api/atlas?action=${encodeURIComponent(action)}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const text = await response.text();
+  let data = {};
+  try { data = JSON.parse(text || '{}'); } catch { data = {}; }
+  if (!response.ok) throw new Error(data.error || `Le serveur répond ${response.status}`);
+  return data;
+}
+
+export async function registerAccount(email, password) {
+  const result = await api('register', { method: 'POST', body: { email, password } });
+  setSession({ token: result.token, email: result.email });
+  setSyncMeta({ revision: 0 });
+  return result;
+}
+export async function loginAccount(email, password) {
+  const result = await api('login', { method: 'POST', body: { email, password } });
+  setSession({ token: result.token, email: result.email });
+  return result;
+}
+export async function logoutAccount() { try { await api('logout', { method: 'POST' }); } catch { /* noop */ } setSession(null); setSyncMeta({}); }
+export async function resetPassword(email, recoveryCode, password) { return api('reset', { method: 'POST', body: { email, recoveryCode, password } }); }
+
+export async function fetchRemote() { return api('state'); }
+export async function pushState() {
+  const meta = syncMeta();
+  const result = await api('sync-state', { method: 'POST', body: { state: getState(), baseRevision: meta.revision || 0 } });
+  setSyncMeta({ ...meta, revision: result.revision, lastSyncAt: new Date().toISOString() });
+  return result;
+}
+export async function applyRemote(remote) {
+  if (!remote?.state) return false;
+  replaceState(remote.state);
+  setSyncMeta({ revision: remote.revision || 0, lastSyncAt: new Date().toISOString() });
+  return true;
+}
+
+export async function syncNow() {
+  if (!getSession()?.token) return { skipped: true };
+  const remote = await fetchRemote();
+  const meta = syncMeta();
+  if (remote.state && (remote.revision || 0) > (meta.revision || 0)) { await applyRemote(remote); return { pulled: true, revision: remote.revision }; }
+  try { const pushed = await pushState(); return { pushed: true, revision: pushed.revision }; }
+  catch (error) { if (String(error.message).includes('autre appareil')) return { conflict: true }; throw error; }
+}
+
+export function scheduleAccountSync() {
+  if (!getSession()?.token) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { pushState().catch(() => {}); }, 30000);
+}
+export function wireAccountSync() {
+  onChange(() => scheduleAccountSync());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && getSession()?.token) pushState().catch(() => {});
+  });
+}
+
+// ---------- interface ----------
+function hasLocalData() {
+  const s = getState();
+  return ['tasks', 'projects', 'notes', 'habits', 'journal', 'goals', 'events', 'reminders'].some((key) => (s[key] || []).length);
+}
+function countsLine(state) {
+  const s = state || {};
+  return `${(s.tasks || []).length} tâches, ${(s.projects || []).length} projets, ${(s.notes || []).length} notes, ${(s.habits || []).length} habitudes`;
+}
+
+export function openAccountModal() {
+  let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = '';
+
+  function render() {
+    if (!panel) return;
+    if (mode === 'reset') { panel.innerHTML = resetView(); bindReset(); return; }
+    if (recoveryCode) { panel.innerHTML = recoveryView(); bindRecovery(); return; }
+    const session = getSession();
+    if (!session?.token) { panel.innerHTML = authView(); bindAuth(); return; }
+    panel.innerHTML = signedInView(session); bindSignedIn();
+  }
+
+  function authView() {
+    return `
+      <form id="account-auth" class="account-form">
+        <p class="muted small">Un compte garde une copie de ton carnet sur le serveur et te permet de le retrouver sur un autre appareil. Les données synchronisées quittent cet appareil et le serveur peut les lire.</p>
+        <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" autocomplete="email" required></label>
+        <label class="field"><span class="field-label">Mot de passe</span><input class="input" name="password" type="password" autocomplete="current-password" minlength="10" required><span class="field-hint">10 caractères minimum.</span></label>
+        <div class="guided-actions">
+          <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Mot de passe oublié</button>
+          <span class="guided-actions-spacer"></span>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="register">Créer un compte</button>
+          <button class="btn btn-primary btn-sm" type="submit">Se connecter</button>
+        </div>
+      </form>`;
+  }
+
+  function signedInView(session) {
+    const meta = syncMeta();
+    const at = meta.lastSyncAt ? new Date(meta.lastSyncAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
+    return `
+      <div class="account-box">
+        <p class="account-email">${escapeHtml(session.email || '')}</p>
+        <p class="muted small">Dernière synchro : ${escapeHtml(at)} · révision ${Number(meta.revision) || 0}</p>
+        <div class="settings-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-account="sync">Synchroniser</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="push">Envoyer cet appareil</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="pull">Récupérer le compte</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="logout">Se déconnecter</button>
+        </div>
+        <details class="simple-help"><summary>Sécurité et récupération</summary>
+          <p class="muted small">Le code de secours affiché à la création du compte permet de changer un mot de passe oublié. Sans lui, un mot de passe perdu = compte inaccessible.</p>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Changer le mot de passe avec mon code de secours</button>
+        </details>
+      </div>`;
+  }
+
+  function resetView() {
+    return `
+      <form id="account-reset" class="account-form">
+        <p class="muted small">Entre l’e-mail du compte, le code de secours affiché à sa création, et un nouveau mot de passe.</p>
+        <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" required></label>
+        <label class="field"><span class="field-label">Code de secours</span><input class="input" name="recoveryCode" required placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx"></label>
+        <label class="field"><span class="field-label">Nouveau mot de passe</span><input class="input" name="password" type="password" minlength="10" required></label>
+        <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-primary btn-sm" type="submit">Changer le mot de passe</button></div>
+      </form>`;
+  }
+
+  function recoveryView() {
+    return `
+      <div class="account-recovery">
+        <p><strong>Garde ce code de secours.</strong> Il ne sera plus affiché. C’est la seule façon de récupérer ton compte si tu oublies ton mot de passe.</p>
+        <pre class="recovery-code" id="recovery-code">${escapeHtml(recoveryCode)}</pre>
+        <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="copy">Copier</button><button class="btn btn-primary btn-sm" type="button" data-account="done">Je l’ai noté</button></div>
+      </div>`;
+  }
+
+  function choiceView(remote) {
+    return `
+      <div class="account-choice">
+        <p><strong>Cet appareil et le compte contiennent tous les deux des données.</strong> Choisis quoi garder : l’autre version sera remplacée (une sauvegarde JSON est téléchargée avant).</p>
+        <div class="account-choice-grid">
+          <div><span class="field-label">Cet appareil</span><p class="muted small">${escapeHtml(countsLine(getState()))}</p><button class="btn btn-ghost btn-sm" type="button" data-account="keep-local">Garder cet appareil</button></div>
+          <div><span class="field-label">Le compte</span><p class="muted small">${escapeHtml(countsLine(remote.state))}</p><button class="btn btn-primary btn-sm" type="button" data-account="keep-remote">Récupérer le compte</button></div>
+        </div>
+      </div>`;
+  }
+
+  function bindAuth() {
+    const form = panel.querySelector('#account-auth');
+    const read = () => ({ email: form.querySelector('[name="email"]').value.trim(), password: form.querySelector('[name="password"]').value });
+    form.addEventListener('submit', async (e) => { e.preventDefault(); const { email, password } = read(); try { await loginAccount(email, password); await afterLogin(); } catch (error) { toast(error.message, 'warning', 6000); } });
+    panel.querySelector('[data-account="register"]')?.addEventListener('click', async () => {
+      const { email, password } = read();
+      if (!email || password.length < 10) { toast('E-mail valide et mot de passe de 10 caractères minimum.', 'warning'); return; }
+      try { const result = await registerAccount(email, password); recoveryCode = result.recoveryCode || ''; await pushState(); render(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
+  }
+
+  async function afterLogin() {
+    const remote = await fetchRemote();
+    if (!remote.state) { await pushState(); toast('Compte connecté, données envoyées', 'success'); render(); return; }
+    if (!hasLocalData()) { await applyRemote(remote); toast('Données du compte récupérées', 'success'); close(); renderCurrent(); return; }
+    panel.innerHTML = choiceView(remote); bindChoice(remote);
+  }
+
+  function bindChoice(remote) {
+    panel.querySelector('[data-account="keep-local"]')?.addEventListener('click', async () => {
+      downloadFile(`atlas-avant-synchro-${todayStr()}.json`, exportJSON());
+      setSyncMeta({ ...syncMeta(), revision: remote.revision || 0 });
+      try { await pushState(); toast('Cet appareil a remplacé le compte', 'success'); render(); } catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('[data-account="keep-remote"]')?.addEventListener('click', async () => {
+      downloadFile(`atlas-avant-synchro-${todayStr()}.json`, exportJSON());
+      await applyRemote(remote); toast('Données du compte récupérées', 'success'); close(); renderCurrent();
+    });
+  }
+
+  function bindSignedIn() {
+    panel.querySelector('[data-account="sync"]')?.addEventListener('click', async () => {
+      try { const result = await syncNow(); if (result.pulled) { toast('Données du compte récupérées', 'success'); close(); renderCurrent(); } else if (result.conflict) { toast('Modifié ailleurs : utilise « Récupérer le compte ».', 'warning', 6000); } else { toast('Synchronisé', 'success'); render(); } }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('[data-account="push"]')?.addEventListener('click', async () => {
+      if (!(await confirmDialog('Remplacer les données du compte par celles de cet appareil ?', { title: 'Envoyer cet appareil', danger: true, confirmText: 'Envoyer' }))) return;
+      try { const remote = await fetchRemote(); setSyncMeta({ ...syncMeta(), revision: remote.revision || 0 }); await pushState(); toast('Appareil envoyé', 'success'); render(); } catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('[data-account="pull"]')?.addEventListener('click', async () => {
+      if (!(await confirmDialog('Remplacer les données de cet appareil par celles du compte ?', { title: 'Récupérer le compte', danger: true, confirmText: 'Récupérer' }))) return;
+      downloadFile(`atlas-avant-synchro-${todayStr()}.json`, exportJSON());
+      try { await applyRemote(await fetchRemote()); toast('Données du compte récupérées', 'success'); close(); renderCurrent(); } catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('[data-account="logout"]')?.addEventListener('click', async () => { if (await confirmDialog('Se déconnecter de ce compte sur cet appareil ? Les données locales restent.', { title: 'Déconnexion', confirmText: 'Se déconnecter' })) { await logoutAccount(); render(); } });
+    panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
+  }
+
+  function bindReset() {
+    panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
+    panel.querySelector('#account-reset')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target).entries());
+      try { await resetPassword(data.email, data.recoveryCode, data.password); toast('Mot de passe changé. Connecte-toi.', 'success'); mode = 'main'; render(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+  }
+
+  function bindRecovery() {
+    panel.querySelector('[data-account="copy"]')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(recoveryCode); toast('Code copié', 'success'); }
+      catch { document.querySelector('#recovery-code')?.select?.(); toast('Sélectionne et copie le code', 'info'); }
+    });
+    panel.querySelector('[data-account="done"]')?.addEventListener('click', () => { recoveryCode = ''; render(); });
+  }
+
+  const { el, close: closeModal } = openModal(`<div id="account-panel"></div>`, { title: 'Compte et synchronisation', className: 'modal-md account-modal' });
+  close = closeModal;
+  panel = el.querySelector('#account-panel');
+  render();
+  return { close, el };
+}
+
+function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

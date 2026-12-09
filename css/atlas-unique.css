@@ -548,6 +548,14 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .status-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--status-color, var(--accent)); flex-shrink: 0; }
 .chip-flame { color: var(--text); }
 
+/* compte & synchronisation */
+.account-form .field { margin-bottom: 12px; }
+.account-email { font-weight: 650; font-size: 1.05rem; }
+.account-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.account-choice-grid > div { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); }
+.recovery-code { font-family: var(--mono); font-size: .95rem; letter-spacing: .04em; padding: 14px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border-strong); overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 520px) { .account-choice-grid { grid-template-columns: 1fr; } }
+
 /* ---------- mouvement ---------- */
 @keyframes rise { from { transform: translateY(10px); } to { transform: none; } }
 @keyframes atlas-pop { from { transform: translateY(3px); } to { transform: none; } }

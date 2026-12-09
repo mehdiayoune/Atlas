@@ -114,6 +114,21 @@ Paramètres → Rappels & notifications → Notifications même fermées → Act
 
 Autorise les notifications quand le navigateur le demande. Sur iPhone, installe d’abord Atlas sur l’écran d’accueil (bouton **Écran d’accueil**).
 
+## Comptes et synchronisation (optionnels)
+
+Un compte e-mail + mot de passe permet de retrouver son carnet sur un autre appareil.
+
+- **Inscription / connexion** : e-mail + mot de passe (10 caractères minimum). Aucun e-mail n’est envoyé.
+- **Mots de passe** : hachés avec `scrypt` (sel aléatoire), jamais stockés en clair.
+- **Sessions** : jeton aléatoire de 256 bits, seul son hash est stocké, expiration 30 jours.
+- **Code de secours** : affiché une seule fois à la création. Il permet de changer un mot de passe oublié. Sans lui, pas de récupération.
+- **Synchronisation** : le carnet complet est stocké par utilisateur sous `atlas:state:<id>`, avec un numéro de révision. Une écriture basée sur une ancienne révision est refusée (`409`) pour éviter d’écraser un autre appareil.
+- **Conflits** : pas de fusion automatique. L’interface propose « Garder cet appareil » ou « Récupérer le compte », et télécharge une sauvegarde JSON avant de remplacer.
+- **Confidentialité** : les données synchronisées quittent l’appareil et le serveur peut les lire. Ce n’est pas du chiffrement de bout en bout.
+- **Limites** : le dernier écrivain gagne si deux appareils modifient en même temps ; la récupération par e-mail n’est pas incluse (elle demanderait un service d’envoi d’e-mails).
+
+Les comptes sont indépendants du push : on peut utiliser l’un, l’autre, ou les deux.
+
 ## Limites honnêtes
 
 - **0 €** repose sur les offres gratuites de Vercel et Upstash : les quotas peuvent évoluer.

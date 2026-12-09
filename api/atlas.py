@@ -21,6 +21,7 @@ import hmac
 import ipaddress
 import json
 import os
+import secrets
 import socket
 import struct
 import time
@@ -35,7 +36,10 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-MAX_BODY = 256 * 1024
+MAX_BODY = 2 * 1024 * 1024
+MAX_STATE = 1_500_000
+SESSION_TTL = 30 * 86400
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2 ** 14, 8, 1
 MAX_REMINDERS = 200
 MAX_FEED_BYTES = 2 * 1024 * 1024
 DEVICE_TTL_DAYS = 180
@@ -309,6 +313,178 @@ def next_repeat(at_iso: str, repeat: str) -> str:
     return iso(at)
 
 
+# ---------- comptes et synchronisation ----------
+def normalize_email(value: str) -> str:
+    return str(value or '').strip().lower()
+
+
+def valid_email(value: str) -> bool:
+    import re
+    return bool(re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', value)) and len(value) <= 200
+
+
+def user_key(email: str) -> str:
+    return 'atlas:user:' + hashlib.sha256(email.encode()).hexdigest()
+
+
+def hash_password(password: str, salt: bytes | None = None):
+    salt = salt or os.urandom(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
+    return base64.b64encode(salt).decode(), base64.b64encode(digest).decode()
+
+
+def verify_password(password: str, salt_b64: str, hash_b64: str) -> bool:
+    try:
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(hash_b64)
+        digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
+        return hmac.compare_digest(digest, expected)
+    except Exception:
+        return False
+
+
+def get_user(email: str):
+    raw = redis('GET', user_key(email))
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except Exception:
+        return None
+
+
+def bearer(handler) -> str:
+    header = handler.headers.get('Authorization', '')
+    return header[7:].strip() if header.startswith('Bearer ') else ''
+
+
+def session_user(handler):
+    import re
+    token = bearer(handler)
+    if not token or not re.fullmatch(r'[0-9a-f]{64}', token):
+        return None
+    return redis('GET', 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest())
+
+
+def create_session(user: dict) -> str:
+    token = secrets.token_hex(32)
+    key = 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest()
+    redis('SET', key, user['id'])
+    redis('EXPIRE', key, SESSION_TTL)
+    return token
+
+
+def rate_limit(handler, scope: str) -> None:
+    ip = handler.client_address[0] if handler.client_address else 'unknown'
+    key = f'atlas:rl:{scope}:{ip}'
+    count = int(redis('INCR', key) or 0)
+    if count == 1:
+        redis('EXPIRE', key, 60)
+    if count > 20:
+        raise ValueError('Trop de tentatives. Réessaie dans une minute.')
+
+
+def do_register(handler):
+    rate_limit(handler, 'register')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    password = str(body.get('password') or '')
+    if not valid_email(email):
+        return 400, {'error': 'Adresse e-mail invalide'}
+    if len(password) < 10:
+        return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
+    if redis('EXISTS', user_key(email)):
+        return 409, {'error': 'Un compte existe déjà avec cet e-mail'}
+    salt, digest = hash_password(password)
+    recovery = '-'.join(secrets.token_hex(3) for _ in range(4))  # 24 caractères hexadécimaux groupés
+    user = {
+        'id': 'usr_' + secrets.token_hex(8), 'email': email, 'salt': salt, 'hash': digest,
+        'recoveryHash': hashlib.sha256(recovery.encode()).hexdigest(), 'createdAt': iso(now_utc()),
+    }
+    redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+    token = create_session(user)
+    return 200, {'ok': True, 'token': token, 'email': email, 'recoveryCode': recovery}
+
+
+def do_login(handler):
+    rate_limit(handler, 'login')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    password = str(body.get('password') or '')
+    user = get_user(email) if valid_email(email) else None
+    if not user or not verify_password(password, user.get('salt', ''), user.get('hash', '')):
+        return 401, {'error': 'E-mail ou mot de passe incorrect'}
+    token = create_session(user)
+    return 200, {'ok': True, 'token': token, 'email': user['email']}
+
+
+def do_logout(handler):
+    token = bearer(handler)
+    if token:
+        redis('DEL', 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest())
+    return 200, {'ok': True}
+
+
+def do_me(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    return 200, {'id': user_id}
+
+
+def do_reset(handler):
+    rate_limit(handler, 'reset')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    recovery = str(body.get('recoveryCode') or '').strip().lower()
+    password = str(body.get('password') or '')
+    if len(password) < 10:
+        return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
+    user = get_user(email)
+    if not user or not hmac.compare_digest(hashlib.sha256(recovery.encode()).hexdigest(), str(user.get('recoveryHash', ''))):
+        return 401, {'error': 'E-mail ou code de secours incorrect'}
+    salt, digest = hash_password(password)
+    user['salt'] = salt
+    user['hash'] = digest
+    redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+    return 200, {'ok': True}
+
+
+def do_push_state(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    snapshot = body.get('state')
+    if not isinstance(snapshot, dict):
+        return 400, {'error': 'État invalide'}
+    encoded = json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))
+    if len(encoded.encode()) > MAX_STATE:
+        return 413, {'error': 'Trop de données pour la synchronisation'}
+    base = int(body.get('baseRevision') or 0)
+    key = 'atlas:state:' + user_id
+    raw = redis('GET', key)
+    current = json.loads(raw) if raw else None
+    current_revision = int((current or {}).get('revision') or 0)
+    if current and current_revision > base:
+        return 409, {'error': 'Modifié sur un autre appareil', 'revision': current_revision, 'updatedAt': current.get('updatedAt') or ''}
+    revision = current_revision + 1
+    record = {'state': snapshot, 'revision': revision, 'updatedAt': iso(now_utc())}
+    redis('SET', key, json.dumps(record, ensure_ascii=False, separators=(',', ':')))
+    return 200, {'ok': True, 'revision': revision}
+
+
+def do_pull_state(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    raw = redis('GET', 'atlas:state:' + user_id)
+    if not raw:
+        return 200, {'state': None, 'revision': 0}
+    record = json.loads(raw)
+    return 200, {'state': record.get('state'), 'revision': int(record.get('revision') or 0), 'updatedAt': record.get('updatedAt') or ''}
+
+
 # ---------- actions ----------
 def parse_body(handler) -> dict:
     length = int(handler.headers.get('Content-Length') or 0)
@@ -455,6 +631,20 @@ def route(method: str, action: str, handler):
             return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage}
     if action == 'health':
         return 200, {'ok': True}
+    if action == 'register' and method == 'POST':
+        return do_register(handler)
+    if action == 'login' and method == 'POST':
+        return do_login(handler)
+    if action == 'logout' and method == 'POST':
+        return do_logout(handler)
+    if action == 'me' and method == 'GET':
+        return do_me(handler)
+    if action == 'reset' and method == 'POST':
+        return do_reset(handler)
+    if action == 'sync-state' and method == 'POST':
+        return do_push_state(handler)
+    if action == 'state' and method == 'GET':
+        return do_pull_state(handler)
     if action == 'sync' and method == 'POST':
         return do_sync(handler)
     if action == 'disable' and method == 'POST':

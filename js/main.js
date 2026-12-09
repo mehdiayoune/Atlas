@@ -29,6 +29,7 @@ import { openOnboarding } from './onboarding.js';
 import { renderBriefing, mountBriefing } from './briefing.js';
 import './install.js'; // capture l’invite d’installation PWA
 import { wirePushSync, pullFeed } from './push.js';
+import { wireAccountSync } from './account.js';
 import { emptyState } from './components.js';
 import { icon } from './icons.js';
 
@@ -398,6 +399,7 @@ function boot() {
 
   registerAtlasCommands();
   wirePushSync();
+  wireAccountSync();
 
   if (!location.hash) location.hash = '#/';
   renderCurrent();
