@@ -354,7 +354,7 @@ function renderSimpleDashboard(s) {
         <button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Faire le parcours guidé</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="open-daily-ritual">Ouvrir le rituel du jour</button>
       </div>
-      <p class="muted small">Tout reste sur cet appareil. Exporte une sauvegarde dans Paramètres quand tu veux. Rien n’est perdu en changeant de mode.</p>
+      <p class="muted small">Par défaut, tout reste sur cet appareil. Un compte facultatif permet de le retrouver ailleurs, et une sauvegarde JSON dans Paramètres reste la sécurité de base. Rien n’est perdu en changeant de mode.</p>
       ${fresh ? `<p><button class="link-btn" type="button" data-action="load-sample">Voir un exemple complet</button></p>` : ''}
     </details>
 

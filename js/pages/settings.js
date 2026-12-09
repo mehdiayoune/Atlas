@@ -58,7 +58,7 @@ export function renderSettings() {
     <section class="card" id="settings-profile">
       <h2>Profil</h2>
       <label class="field"><span class="field-label">Prénom / nom</span><input class="input" id="profile-name" value="${escapeHtml(profile.name || '')}" placeholder="Comment tu t’appelles ?"></label>
-      <p class="muted small">Utilisé pour te saluer. Tout reste enregistré <strong>uniquement sur cet appareil</strong> (localStorage), rien n’est envoyé en ligne.</p>
+      <p class="muted small">Utilisé pour te saluer. Par défaut, tout est enregistré <strong>sur cet appareil</strong> (localStorage). Si tu crées un compte, ton carnet est synchronisé sur ton serveur.</p>
     </section>
 
     <section class="card simple-mode-setting" id="settings-simple" style="margin-top:16px">

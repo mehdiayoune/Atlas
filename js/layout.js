@@ -131,7 +131,7 @@ export function renderShell(appEl) {
           <span class="avatar" id="sidebar-avatar">?</span>
           <span class="user-info">
             <span class="user-name" id="sidebar-name">Profil</span>
-            <span class="user-sub">Tout reste sur ton appareil</span>
+            <span class="user-sub">Local par défaut</span>
           </span>
         </button>
       </div>

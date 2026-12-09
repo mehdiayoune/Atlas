@@ -8,7 +8,7 @@ Notifications même fermé + rafraîchissement de l’emploi du temps 2×/jour, 
 - Rafraîchit l’**emploi du temps ICS** deux fois par jour (cron 8 h et 18 h UTC par défaut) et garde la dernière version côté serveur.
 - Quand tu réouvres Atlas, l’app récupère l’emploi du temps rafraîchi et importe les nouveautés (sans doublons).
 - Envoie une notification de test.
-- **Pas de compte, pas de mot de passe, pas de profil.**
+- **Le push ne demande aucun compte.** Un compte séparé et facultatif existe pour la synchronisation (voir plus bas).
 
 ## Architecture
 

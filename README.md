@@ -1,6 +1,6 @@
 # Atlas
 
-Carnet personnel **100 % local, zéro dépendance** : tâches, projets, habitudes, journal, notes, objectifs, focus, calendrier et rappels, dans une seule app web française. Pas de compte, pas de backend, pas de cloud.
+Carnet personnel **local-first, zéro dépendance** : tâches, projets, habitudes, journal, notes, objectifs, focus, calendrier et rappels, dans une seule app web française. Sans compte, tout reste dans le navigateur. Un compte e-mail facultatif (et un petit backend Vercel) permet de synchroniser entre appareils.
 
 ## Lancer
 

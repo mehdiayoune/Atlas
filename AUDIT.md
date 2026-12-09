@@ -4,7 +4,7 @@ Dernière passe : décembre 2026. Document vivant : il décrit ce qui est vérif
 
 ## 1. Ce qu’est Atlas
 
-Carnet personnel français, local-first, pour suivre son activité, organiser ses projets et ne rien perdre. Une seule personne, un seul appareil. Pas de compte, pas de backend, pas de synchronisation cloud.
+Carnet personnel français, local-first par défaut, pour suivre son activité, organiser ses projets et ne rien perdre. Sans compte, les données restent dans le navigateur de l’appareil. Un backend Vercel facultatif apporte les notifications push, l’import d’emploi du temps et une synchronisation par compte e-mail (voir `BACKEND.md`).
 
 - Démarrage local : `cd app` puis `python -m http.server 8000`, ouvrir `http://localhost:8000`.
 - Rechargement : `Ctrl + Shift + R`.

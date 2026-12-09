@@ -8,7 +8,7 @@ export function renderHelp() {
   <div class="page help-page">
     <section class="card">
       <h1>Atlas, en 30 secondes</h1>
-      <p>Atlas est un carnet personnel : tu y notes ce que tu dois faire, ce que tu suis et ce que tu apprends. <strong>Tout reste sur cet appareil.</strong> Aucun compte n’est nécessaire.</p>
+      <p>Atlas est un carnet personnel : tu y notes ce que tu dois faire, ce que tu suis et ce que tu apprends. <strong>Par défaut, tout reste sur cet appareil.</strong> Un compte est facultatif, seulement pour retrouver ton carnet sur un autre appareil.</p>
       <ol class="help-list">
         <li><strong>Écris une action</strong> dans « Que veux-tu faire ? ». Verbe + résultat suffit.</li>
         <li><strong>Choisis-en une</strong> dans « À faire maintenant ». Ne regarde pas toute la liste.</li>

@@ -325,7 +325,7 @@ export function renderReminders(params = {}, query = {}) {
     </section>
 
     <section class="card reminder-list-section">
-      <div class="section-header"><div><h2>${view === 'overdue' ? 'Rappels en retard' : view === 'upcoming' ? 'Prochains rappels' : view === 'disabled' ? 'Rappels inactifs' : 'Tous les rappels'}</h2><p class="muted small">Sauvegardés localement. « Reporter » décale un rappel : il revient plus tard, il n’est pas supprimé.</p></div></div>
+      <div class="section-header"><div><h2>${view === 'overdue' ? 'Rappels en retard' : view === 'upcoming' ? 'Prochains rappels' : view === 'disabled' ? 'Rappels inactifs' : 'Tous les rappels'}</h2><p class="muted small">Dans ton carnet. « Reporter » décale un rappel : il revient plus tard, il n’est pas supprimé.</p></div></div>
       ${shown.length ? `<div class="reminder-grid">${shown.map(renderReminderCard).join('')}</div>` : `<p class="muted">Aucun rappel ici. Crée-en un.</p>`}
     </section>
 
