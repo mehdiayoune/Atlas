@@ -7,7 +7,7 @@ import {
   PRIORITIES, PROJECT_STATUSES, projectStatusOf, setTaskStatus, toggleHabitDay, ACTIVITY_TYPES, toggleTask, createTask, setSettings, undoLast, upsertJournal,
 } from '../store.js';
 import { icon } from '../icons.js';
-import { statCard, progressBar, progressRing, emptyState, renderTags, toastUndo, openModal } from '../components.js';
+import { statCard, progressBar, progressRing, emptyState, renderTags, toastUndo, openModal, celebrate } from '../components.js';
 import { renderTaskCard, renderTaskLine } from '../taskCard.js';
 import { barChart, heatmapHTML } from '../charts.js';
 import { navigate } from '../router.js';
@@ -15,6 +15,42 @@ import { loadSampleData } from '../seed.js';
 import { parseQuickTask } from '../quickParse.js';
 import { renderBriefingStrip } from '../briefing.js';
 import { openTour } from '../tour.js';
+
+function renderDailyCommitment(s, { top3 = [], fresh = false } = {}) {
+  const today = todayStr();
+  const commitment = s.settings.commitment && s.settings.commitment.date === today ? s.tasks.find((t) => t.id === s.settings.commitment.taskId) : null;
+  if (commitment) {
+    const done = commitment.status === 'done';
+    return `<div class="simple-next-step daily-commitment ${done ? 'is-done' : ''}">
+      <p class="commitment-label">${done ? 'Tenue aujourd’hui' : 'Ta chose du jour'}</p>
+      <strong>${escapeHtml(commitment.title || 'Sans titre')}</strong>
+      <p>${done ? 'Tu peux en choisir une autre, ou t’arrêter là.' : 'Une seule. Le reste peut attendre.'}</p>
+      <div class="commitment-actions">
+        ${done ? `<button class="btn btn-ghost btn-sm" type="button" data-action="commitment-clear">Choisir une autre</button>`
+          : `<button class="btn btn-primary btn-sm" type="button" data-action="commitment-done" data-id="${commitment.id}">Terminer</button>
+             <a class="btn btn-ghost btn-sm" href="#/focus?task=${commitment.id}">Focus 25 min</a>
+             <button class="btn btn-ghost btn-sm" type="button" data-action="commitment-clear">Changer</button>`}
+      </div>
+    </div>`;
+  }
+  const candidate = top3[0];
+  if (candidate) return `<div class="simple-next-step daily-commitment">
+    <p class="commitment-label">Commence par une chose</p>
+    <strong>${escapeHtml(candidate.title || 'Sans titre')}</strong>
+    <p>Tu t’engages sur celle-ci pour aujourd’hui ?</p>
+    <div class="commitment-actions">
+      <button class="btn btn-primary btn-sm" type="button" data-action="commit-task" data-id="${candidate.id}">C’est parti</button>
+      <a class="btn btn-ghost btn-sm" href="#/tasks">Choisir une autre</a>
+    </div>
+  </div>`;
+  if (fresh) return `<div class="simple-next-step daily-commitment">
+    <p class="commitment-label">Pour commencer</p>
+    <strong>Écris une première action</strong>
+    <p>Un verbe et un résultat suffisent.</p>
+    <div class="commitment-actions"><button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Parcours guidé</button></div>
+  </div>`;
+  return `<div class="simple-next-step daily-commitment"><strong>Rien n’est obligatoire</strong><p>Rien ne reste ? Tu peux choisir une idée « Un jour » ou souffler.</p><a class="btn btn-ghost btn-sm" href="#/tasks?view=someday">Voir les idées</a></div>`;
+}
 
 function renderCapturePreview(raw, projects = getState().projects) {
   const value = String(raw || ''); if (!value.trim()) return `<span class="muted small">Pendant la saisie, Atlas montre ici ce qu’il a compris. Rien n’est ajouté avant ton clic.</span>`;
@@ -25,16 +61,6 @@ function renderCapturePreview(raw, projects = getState().projects) {
   if (p.projectId) { const project = (projects || []).find((x) => x.id === p.projectId); if (project) chips.push(`<span class="chip chip-project">📁 ${escapeHtml(project.name)}</span>`); }
   for (const tag of (p.tags || [])) chips.push(`<span class="tag-chip">#${escapeHtml(tag)}</span>`);
   return `<strong class="capture-preview-title">${escapeHtml(p.title || '…')}</strong><span class="chip-row capture-preview-chips">${chips.join('')}</span><span class="muted small">Clique Ajouter pour créer ; tu pourras modifier ensuite.</span>`;
-}
-
-function renderSimpleNextStep({ fresh, overdue, top3, remaining }) {
-  if (overdue.length) { const first = overdue[0]; return `
-    <div class="simple-next-step simple-next-step-attention" aria-label="Prochaine étape conseillée"><strong>Un retard à décider</strong><p>Pour « ${escapeHtml(first.title || 'Sans titre')} » : fais-le, replanifie-le, ou supprime-le. Pas besoin de punir.</p><a class="btn btn-primary btn-sm" href="#/tasks/${first.id}">Choisir une action</a></div>`; }
-  if (top3.length) { const first = top3[0]; return `
-    <div class="simple-next-step" aria-label="Prochaine étape conseillée"><strong>Fais une seule chose</strong><p>Prochaine action : <strong>${escapeHtml(first.title || 'Sans titre')}</strong>. Les autres peuvent attendre.</p><a class="btn btn-primary btn-sm" href="#/tasks/${first.id}">Voir et commencer</a></div>`; }
-  if (remaining.length) return `<div class="simple-next-step"><strong>Clarifie une action</strong><p>Tu as ${remaining.length} tâche${remaining.length > 1 ? 's' : ''}. Choisis-en une seule et formule-la comme verbe + résultat.</p><a class="btn btn-ghost btn-sm" href="#/tasks">Voir les tâches</a></div>`;
-  if (fresh) return `<div class="simple-next-step"><strong>Commence par écrire</strong><p>Une action concrète suffit. Le parcours guidé pose 4 petites questions. Exemple : « Appeler Paul demain p2 15m ».</p><button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Parcours guidé pas à pas</button></div>`;
-  return `<div class="simple-next-step"><strong>Rien n’est obligatoire</strong><p>Rien ne reste ? Tu peux faire autre chose, ou choisir une idée « Un jour ».</p><a class="btn btn-ghost btn-sm" href="#/tasks?view=someday">Voir les idées</a></div>`;
 }
 
 export function openGuidedStart() {
@@ -298,7 +324,7 @@ function renderSimpleDashboard(s) {
             </div>
           </details>
         </form>
-        ${renderSimpleNextStep({ fresh, overdue, top3, remaining })}
+        ${renderDailyCommitment(s, { top3, fresh })}
         ${renderBriefingStrip(s)}
         <details class="simple-more-options">
           <summary>Autre chose à ajouter <span>projet, rappel ou journal</span></summary>
@@ -624,6 +650,9 @@ export function mountDashboard(root) {
     const action = btn.dataset.action;
     const id = btn.dataset.id;
     if (action === 'focus-capture') { document.querySelector('#simple-capture-input')?.focus(); document.querySelector('#simple-capture-input')?.select(); }
+    else if (action === 'commit-task') { setSettings({ commitment: { date: todayStr(), taskId: id } }); }
+    else if (action === 'commitment-clear') { setSettings({ commitment: null }); }
+    else if (action === 'commitment-done') { toggleTask(id); celebrate('Tenue. Une chose de faite.'); }
     else if (action === 'open-guided-start') openGuidedStart();
     else if (action === 'open-daily-ritual') openDailyRitual();
     else if (action === 'start-tour') openTour();

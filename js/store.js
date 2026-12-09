@@ -21,6 +21,7 @@ export function defaultState() {
       simpleMode: true, // expérience simplifiée par défaut ; Mode avancé débloque tout
       onboarded: false, // la prise en main ne se montre qu’une fois, et reste relançable
       tourDone: false, // le tutoriel interactif reste accessible depuis Aide et Ctrl+K
+      commitment: null, // { date: 'YYYY-MM-DD', taskId } - une seule chose promise pour la journée
       lastBackupAt: null,
       focusMinutes: 25,
       focusShortBreakMinutes: 5,

@@ -36,6 +36,17 @@ export function toastUndo(message, onUndo, timeout = 6000) {
   return close;
 }
 
+// Récompense courte après une action tenue (pas de points, pas de perte).
+export function celebrate(message = 'C’est fait') {
+  const el = document.createElement('div');
+  el.className = 'celebrate';
+  el.setAttribute('aria-live', 'polite');
+  el.innerHTML = `<div class="celebrate-ring" aria-hidden="true"><span>✓</span></div><p>${escapeHtml(message)}</p>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 320); }, 1300);
+}
+
 // ---------- Modales ----------
 let modalSeq = 0;
 
