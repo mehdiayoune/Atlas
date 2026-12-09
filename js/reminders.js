@@ -283,10 +283,15 @@ function renderReminderCard(r) {
       <button class="btn btn-sm btn-ghost" type="button" data-action="edit-reminder" data-id="${r.id}">Modifier</button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="10" title="Le rappel revient dans 10 minutes">Reporter 10 min</button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="60" title="Le rappel revient dans une heure">Reporter 1 h</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-tomorrow" data-id="${r.id}" title="Le rappel revient demain à 9 h">Reporter à demain</button>
-      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-reminder" data-id="${r.id}" data-enabled="${r.enabled ? '0' : '1'}">${r.enabled ? 'Désactiver' : 'Activer'}</button>
-      ${type !== 'custom' ? `<a class="btn btn-sm btn-ghost" href="#${targetPath}">Ouvrir</a>` : ''}
-      <button class="btn btn-sm btn-danger" type="button" data-action="delete-reminder" data-id="${r.id}">Supprimer</button>
+      <details class="reminder-more">
+        <summary>Plus d’actions</summary>
+        <div class="reminder-more-menu">
+          <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-tomorrow" data-id="${r.id}" title="Le rappel revient demain à 9 h">Reporter à demain</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-reminder" data-id="${r.id}" data-enabled="${r.enabled ? '0' : '1'}">${r.enabled ? 'Désactiver' : 'Activer'}</button>
+          ${type !== 'custom' ? `<a class="btn btn-sm btn-ghost" href="#${targetPath}">Ouvrir</a>` : ''}
+          <button class="btn btn-sm btn-danger" type="button" data-action="delete-reminder" data-id="${r.id}">Supprimer</button>
+        </div>
+      </details>
     </div>
   </article>`;
 }

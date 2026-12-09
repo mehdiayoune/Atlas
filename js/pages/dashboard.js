@@ -14,6 +14,7 @@ import { navigate } from '../router.js';
 import { loadSampleData } from '../seed.js';
 import { parseQuickTask } from '../quickParse.js';
 import { renderBriefingStrip } from '../briefing.js';
+import { openTour } from '../tour.js';
 
 function renderCapturePreview(raw, projects = getState().projects) {
   const value = String(raw || ''); if (!value.trim()) return `<span class="muted small">Pendant la saisie, Atlas montre ici ce qu’il a compris. Rien n’est ajouté avant ton clic.</span>`;
@@ -354,8 +355,9 @@ function renderSimpleDashboard(s) {
           <li><strong>Reviens</strong><p>Ce qui est prévu ou en retard remonte. Une revue courte suffit ; rien n’est obligatoire.</p></li>
         </ol>
         <div class="simple-orientation-actions">
-          <button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Faire le parcours guidé</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-action="open-daily-ritual">Ouvrir le rituel du jour</button>
+          <button class="btn btn-primary btn-sm" type="button" data-action="start-tour">Faire le tour</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-action="open-guided-start">Parcours guidé</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-action="open-daily-ritual">Rituel du jour</button>
         </div>
         <p class="muted small">Par défaut, tout reste sur cet appareil. Un compte facultatif permet de le retrouver ailleurs, et une sauvegarde JSON dans Paramètres reste la sécurité de base. Rien n’est perdu en changeant de mode.</p>
         ${fresh ? `<p><button class="link-btn" type="button" data-action="load-sample">Voir un exemple complet</button></p>` : ''}
@@ -624,6 +626,7 @@ export function mountDashboard(root) {
     if (action === 'focus-capture') { document.querySelector('#simple-capture-input')?.focus(); document.querySelector('#simple-capture-input')?.select(); }
     else if (action === 'open-guided-start') openGuidedStart();
     else if (action === 'open-daily-ritual') openDailyRitual();
+    else if (action === 'start-tour') openTour();
     else if (action === 'toggle-task') { toggleTask(id); }
     else if (action === 'toggle-habit') { toggleHabitDay(id); }
     else if (action === 'create-task') { document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'task' } })); }

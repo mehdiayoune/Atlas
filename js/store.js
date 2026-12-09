@@ -20,6 +20,7 @@ export function defaultState() {
       sidebarCollapsed: false,
       simpleMode: true, // expérience simplifiée par défaut ; Mode avancé débloque tout
       onboarded: false, // la prise en main ne se montre qu’une fois, et reste relançable
+      tourDone: false, // le tutoriel interactif reste accessible depuis Aide et Ctrl+K
       lastBackupAt: null,
       focusMinutes: 25,
       focusShortBreakMinutes: 5,

@@ -27,6 +27,7 @@ import { openPalette, closePalette, togglePalette, isPaletteOpen, registerComman
 import { openQuickAdd } from './quickadd.js';
 import { openOnboarding } from './onboarding.js';
 import { renderBriefing, mountBriefing } from './briefing.js';
+import { openTour } from './tour.js';
 import './install.js'; // capture l’invite d’installation PWA
 import { wirePushSync, pullFeed } from './push.js';
 import { wireAccountSync } from './account.js';
@@ -285,6 +286,7 @@ function registerAtlasCommands() {
     { id: 'daily-ritual', label: 'Rituel du jour', hint: 'Intention + revue', icon: 'calendar', keywords: 'daily sunsama matin soir shutdown review intention resultat prochaine action', run: openDailyRitual },
     { id: 'briefing', label: 'Briefing du jour', hint: 'Aujourd’hui', icon: 'sunrise', keywords: 'briefing resume matin soir digest aujourdhui point', run: () => navigate('/briefing') },
     { id: 'onboarding', label: 'Premiers pas', hint: 'Prise en main', icon: 'help', keywords: 'onboarding guide tutoriel commencer debutant', run: () => openOnboarding() },
+    { id: 'tour', label: 'Faire le tour d’Atlas', hint: 'Tutoriel', icon: 'help', keywords: 'tour tutoriel guide apprendre utiliser', run: () => openTour() },
     { id: 'toggle-mode', label: 'Changer de mode (simple / avancé)', hint: 'Interface', icon: 'settings', keywords: 'simple advanced avance basculer mode', run: () => { setSettings({ simpleMode: getState().settings.simpleMode === false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); } },
     { id: 'add-task', label: 'Nouvelle tâche', hint: 'Capture', icon: 'tasks', keywords: 'ajouter task tache', run: () => openQuickAdd('task') },
     { id: 'add-project', label: 'Nouveau projet', hint: 'Capture', icon: 'projects', keywords: 'ajouter project projet', run: () => openQuickAdd('project') },

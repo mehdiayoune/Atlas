@@ -559,6 +559,13 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .status-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--status-color, var(--accent)); flex-shrink: 0; }
 .chip-flame { color: var(--text); }
 
+.reminder-more { width: 100%; margin-top: 2px; }
+.reminder-more > summary { cursor: pointer; color: var(--muted); font-size: .78rem; padding: 4px 0; list-style: none; }
+.reminder-more > summary::-webkit-details-marker { display: none; }
+.reminder-more > summary::before { content: '+'; margin-right: 5px; }
+.reminder-more[open] > summary::before { content: '−'; }
+.reminder-more-menu { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+
 /* compte & synchronisation */
 .account-form .field { margin-bottom: 12px; }
 .account-email { font-weight: 650; font-size: 1.05rem; }
@@ -566,6 +573,22 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .account-choice-grid > div { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); }
 .recovery-code { font-family: var(--mono); font-size: .95rem; letter-spacing: .04em; padding: 14px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border-strong); overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 520px) { .account-choice-grid { grid-template-columns: 1fr; } }
+
+/* tutoriel interactif */
+.tour-overlay { position: fixed; inset: 0; z-index: 250; }
+.tour-spotlight { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .48); pointer-events: none; transition: left .25s var(--ease), top .25s var(--ease), width .25s var(--ease), height .25s var(--ease); }
+.tour-card { position: fixed; width: min(370px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); z-index: 251; animation: atlas-pop .2s var(--ease); }
+.tour-card h3 { font-size: 1.08rem; margin-bottom: 5px; }
+.tour-card p { color: var(--muted); font-size: .87rem; margin-bottom: 0; }
+.tour-progress { color: var(--faint); font-size: .68rem; font-weight: 650; margin-bottom: 5px; }
+.tour-actions { display: flex; align-items: center; gap: 5px; margin-top: 14px; flex-wrap: wrap; }
+.tour-dots { display: flex; gap: 4px; margin-right: auto; }
+.tour-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--panel-3); }
+.tour-dot.active { background: var(--accent); }
+.tour-card.centered { left: 50% !important; top: 50% !important; bottom: auto; transform: translate(-50%, -50%); }
+@media (max-width: 600px) {
+  .tour-card { left: 12px !important; right: 12px; top: auto !important; bottom: 12px; width: auto; transform: none; }
+}
 
 /* ---------- mouvement ---------- */
 @keyframes rise { from { transform: translateY(10px); } to { transform: none; } }

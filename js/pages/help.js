@@ -2,6 +2,7 @@
 import { kbd } from '../components.js';
 import { icon } from '../icons.js';
 import { renderMarkdown } from '../markdown.js';
+import { openTour } from '../tour.js';
 
 export function renderHelp() {
   return `
@@ -15,6 +16,7 @@ export function renderHelp() {
         <li><strong>Termine-la</strong>, puis reviens. Ce qui est en retard ou prévu remonte tout seul.</li>
       </ol>
       <p class="muted small">Tu peux ignorer le reste. Les autres pages servent seulement quand tu en as besoin.</p>
+      <div class="settings-actions"><button class="btn btn-primary btn-sm" type="button" data-action="start-tour">Faire le tour d’Atlas</button></div>
     </section>
 
     <section class="card" style="margin-top:16px">
@@ -112,4 +114,6 @@ bloc de code
   </div>`;
 }
 
-export function mountHelp() {}
+export function mountHelp(root) {
+  root?.addEventListener('click', (event) => { if (event.target.closest('[data-action="start-tour"]')) openTour(); });
+}
