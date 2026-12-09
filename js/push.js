@@ -68,8 +68,10 @@ export async function enablePushNotifications() {
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
   if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(config.vapidPublicKey) });
+  // N’afficher « activé » qu’après la confirmation du serveur, pas avant.
   updateIdentity({ enabled: true });
-  await syncDevice(subscription.toJSON());
+  try { await syncDevice(subscription.toJSON()); }
+  catch (error) { updateIdentity({ enabled: false }); throw error; }
   return true;
 }
 

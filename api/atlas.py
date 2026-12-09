@@ -65,21 +65,30 @@ def b64url_decode(value: str) -> bytes:
 
 
 # ---------- stockage (Upstash REST) ----------
+class StorageError(RuntimeError):
+    pass
+
+
 def redis(*args):
     url = env('ATLAS_REDIS_URL')
     token = env('ATLAS_REDIS_TOKEN')
     if not url or not token:
-        raise RuntimeError('Stockage non configuré')
+        raise StorageError('Stockage non configuré : ajoute ATLAS_REDIS_URL et ATLAS_REDIS_TOKEN sur Vercel.')
+    if not url.startswith('https://'):
+        raise StorageError('ATLAS_REDIS_URL doit être l’URL REST https://…upstash.io, pas l’endpoint redis://.')
     req = urllib.request.Request(
         url.rstrip('/'),
         data=json.dumps(list(args)).encode(),
         method='POST',
         headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'},
     )
-    with urllib.request.urlopen(req, timeout=8) as response:
-        payload = json.loads(response.read().decode() or '{}')
+    try:
+        with urllib.request.urlopen(req, timeout=8) as response:
+            payload = json.loads(response.read().decode() or '{}')
+    except Exception as exc:
+        raise StorageError('Stockage indisponible : vérifie l’URL REST et le token Upstash.') from exc
     if payload.get('error'):
-        raise RuntimeError(str(payload['error']))
+        raise StorageError(f"Stockage : {payload['error']}")
     return payload.get('result')
 
 
@@ -469,6 +478,8 @@ class handler(BaseHTTPRequestHandler):
             status, payload = route(method, action, self)
         except ValueError as exc:
             status, payload = 400, {'error': str(exc)}
+        except StorageError as exc:
+            status, payload = 503, {'error': str(exc)}
         except Exception as exc:  # ne jamais fuiter de secret dans la réponse
             print('atlas api error:', type(exc).__name__, exc)
             status, payload = 500, {'error': 'Erreur serveur'}
