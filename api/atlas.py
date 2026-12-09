@@ -384,6 +384,40 @@ def rate_limit(handler, scope: str) -> None:
         raise ValueError('Trop de tentatives. Réessaie dans une minute.')
 
 
+def smtp_configured() -> bool:
+    return bool(env('ATLAS_SMTP_HOST') and env('ATLAS_SMTP_FROM'))
+
+
+def send_email(to: str, subject: str, text: str) -> None:
+    import smtplib
+    from email.message import EmailMessage
+    host = env('ATLAS_SMTP_HOST')
+    port = int(env('ATLAS_SMTP_PORT') or 587)
+    user = env('ATLAS_SMTP_USER')
+    password = env('ATLAS_SMTP_PASSWORD')
+    sender = env('ATLAS_SMTP_FROM')
+    if not host or not sender:
+        raise RuntimeError('Envoi d’e-mail non configuré')
+    message = EmailMessage()
+    message['From'] = sender
+    message['To'] = to
+    message['Subject'] = subject
+    message.set_content(text)
+    with smtplib.SMTP(host, port, timeout=12) as smtp:
+        smtp.starttls()
+        if user:
+            smtp.login(user, password)
+        smtp.send_message(message)
+
+
+def new_verification(user: dict) -> str:
+    code = f'{secrets.randbelow(1000000):06d}'
+    user['verified'] = False
+    user['verifyHash'] = hashlib.sha256(code.encode()).hexdigest()
+    user['verifyExpires'] = iso(now_utc() + timedelta(hours=24))
+    return code
+
+
 def do_register(handler):
     rate_limit(handler, 'register')
     body = parse_body(handler)
@@ -401,9 +435,55 @@ def do_register(handler):
         'id': 'usr_' + secrets.token_hex(8), 'email': email, 'salt': salt, 'hash': digest,
         'recoveryHash': hashlib.sha256(recovery.encode()).hexdigest(), 'createdAt': iso(now_utc()),
     }
+    if smtp_configured():
+        code = new_verification(user)
+        try:
+            send_email(email, 'Atlas : confirme ton adresse e-mail',
+                       f'Bonjour,\n\nTon code de confirmation Atlas est : {code}\n\nIl expire dans 24 heures.\nSi tu n’as pas créé de compte, ignore cet e-mail.')
+        except Exception:
+            return 502, {'error': 'Impossible d’envoyer l’e-mail de confirmation. Vérifie l’adresse ou réessaie plus tard.'}
+        redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+        return 200, {'ok': True, 'needsVerification': True, 'email': email, 'recoveryCode': recovery}
+    user['verified'] = True
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
     token = create_session(user)
     return 200, {'ok': True, 'token': token, 'email': email, 'recoveryCode': recovery}
+
+
+def do_verify(handler):
+    rate_limit(handler, 'verify')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    code = str(body.get('code') or '').strip()
+    user = get_user(email)
+    if not user:
+        return 401, {'error': 'Code invalide ou expiré'}
+    if user.get('verified', True):
+        return 200, {'ok': True, 'token': create_session(user), 'email': user.get('email', email)}
+    expires = user.get('verifyExpires') or ''
+    if code and hashlib.sha256(code.encode()).hexdigest() == user.get('verifyHash') and (not expires or expires > iso(now_utc())):
+        user['verified'] = True
+        user.pop('verifyHash', None)
+        user.pop('verifyExpires', None)
+        redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+        return 200, {'ok': True, 'token': create_session(user), 'email': user.get('email', email)}
+    return 401, {'error': 'Code invalide ou expiré'}
+
+
+def do_resend(handler):
+    rate_limit(handler, 'resend')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    user = get_user(email)
+    # réponse générique : ne révèle pas si un compte existe
+    if user and not user.get('verified', True) and smtp_configured():
+        code = new_verification(user)
+        try:
+            send_email(email, 'Atlas : nouveau code de confirmation', f'Ton nouveau code Atlas est : {code}\nIl expire dans 24 heures.')
+            redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+        except Exception:
+            pass
+    return 200, {'ok': True}
 
 
 def do_login(handler):
@@ -414,6 +494,8 @@ def do_login(handler):
     user = get_user(email) if valid_email(email) else None
     if not user or not verify_password(password, user.get('salt', ''), user.get('hash', '')):
         return 401, {'error': 'E-mail ou mot de passe incorrect'}
+    if not user.get('verified', True):
+        return 403, {'error': 'Confirme ton adresse e-mail d’abord', 'needsVerification': True, 'email': user['email']}
     token = create_session(user)
     return 200, {'ok': True, 'token': token, 'email': user['email']}
 
@@ -624,17 +706,22 @@ def route(method: str, action: str, handler):
         return do_cron(handler) if cron_authorized(handler) else (400, {'error': 'Action inconnue'})
     if action == 'config':
         storage = bool(env('ATLAS_REDIS_URL') and env('ATLAS_REDIS_TOKEN'))
+        email_verification = smtp_configured()
         try:
             public = vapid_public_key()
-            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage}
+            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage, 'emailVerification': email_verification}
         except Exception:
-            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage}
+            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage, 'emailVerification': email_verification}
     if action == 'health':
         return 200, {'ok': True}
     if action == 'register' and method == 'POST':
         return do_register(handler)
     if action == 'login' and method == 'POST':
         return do_login(handler)
+    if action == 'verify' and method == 'POST':
+        return do_verify(handler)
+    if action == 'resend' and method == 'POST':
+        return do_resend(handler)
     if action == 'logout' and method == 'POST':
         return do_logout(handler)
     if action == 'me' and method == 'GET':

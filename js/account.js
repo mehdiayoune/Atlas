@@ -25,21 +25,31 @@ async function api(action, { method = 'GET', body = null, auth = true } = {}) {
   const text = await response.text();
   let data = {};
   try { data = JSON.parse(text || '{}'); } catch { data = {}; }
-  if (!response.ok) throw new Error(data.error || `Le serveur répond ${response.status}`);
+  if (!response.ok) { const error = new Error(data.error || `Le serveur répond ${response.status}`); error.data = data; throw error; }
   return data;
 }
 
 export async function registerAccount(email, password) {
   const result = await api('register', { method: 'POST', body: { email, password } });
+  if (result.needsVerification) return result;
   setSession({ token: result.token, email: result.email });
   setSyncMeta({ revision: 0 });
   return result;
 }
 export async function loginAccount(email, password) {
-  const result = await api('login', { method: 'POST', body: { email, password } });
+  try {
+    const result = await api('login', { method: 'POST', body: { email, password } });
+    setSession({ token: result.token, email: result.email });
+    return result;
+  } catch (error) { if (error.data?.needsVerification) error.needsVerification = true; throw error; }
+}
+export async function verifyAccount(email, code) {
+  const result = await api('verify', { method: 'POST', body: { email, code } });
   setSession({ token: result.token, email: result.email });
+  setSyncMeta({ revision: 0 });
   return result;
 }
+export async function resendVerification(email) { return api('resend', { method: 'POST', body: { email } }); }
 export async function logoutAccount() { try { await api('logout', { method: 'POST' }); } catch { /* noop */ } setSession(null); setSyncMeta({}); }
 export async function resetPassword(email, recoveryCode, password) { return api('reset', { method: 'POST', body: { email, recoveryCode, password } }); }
 
@@ -89,11 +99,12 @@ function countsLine(state) {
 }
 
 export function openAccountModal() {
-  let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = '';
+  let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = ''; let pendingEmail = '';
 
   function render() {
     if (!panel) return;
     if (mode === 'reset') { panel.innerHTML = resetView(); bindReset(); return; }
+    if (mode === 'verify') { panel.innerHTML = verifyView(); bindVerify(); return; }
     if (recoveryCode) { panel.innerHTML = recoveryView(); bindRecovery(); return; }
     const session = getSession();
     if (!session?.token) { panel.innerHTML = authView(); bindAuth(); return; }
@@ -146,6 +157,16 @@ export function openAccountModal() {
       </form>`;
   }
 
+  function verifyView() {
+    return `
+      <form id="account-verify" class="account-form">
+        <p class="muted small">Un code à 6 chiffres a été envoyé à <strong>${escapeHtml(pendingEmail)}</strong>. Il expire dans 24 heures.</p>
+        <label class="field"><span class="field-label">Code reçu</span><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus></label>
+        <p class="muted small">Rien reçu ? Vérifie les spams, ou <button class="link-btn" type="button" data-account="resend">renvoie le code</button>.</p>
+        <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-primary btn-sm" type="submit">Confirmer</button></div>
+      </form>`;
+  }
+
   function recoveryView() {
     return `
       <div class="account-recovery">
@@ -169,12 +190,19 @@ export function openAccountModal() {
   function bindAuth() {
     const form = panel.querySelector('#account-auth');
     const read = () => ({ email: form.querySelector('[name="email"]').value.trim(), password: form.querySelector('[name="password"]').value });
-    form.addEventListener('submit', async (e) => { e.preventDefault(); const { email, password } = read(); try { await loginAccount(email, password); await afterLogin(); } catch (error) { toast(error.message, 'warning', 6000); } });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); const { email, password } = read();
+      try { await loginAccount(email, password); await afterLogin(); }
+      catch (error) { if (error.needsVerification) { pendingEmail = email; mode = 'verify'; render(); } else toast(error.message, 'warning', 6000); }
+    });
     panel.querySelector('[data-account="register"]')?.addEventListener('click', async () => {
       const { email, password } = read();
       if (!email || password.length < 10) { toast('E-mail valide et mot de passe de 10 caractères minimum.', 'warning'); return; }
-      try { const result = await registerAccount(email, password); recoveryCode = result.recoveryCode || ''; await pushState(); render(); }
-      catch (error) { toast(error.message, 'warning', 6000); }
+      try {
+        const result = await registerAccount(email, password); recoveryCode = result.recoveryCode || '';
+        if (result.needsVerification) { pendingEmail = email; mode = 'verify'; render(); return; }
+        await pushState(); render();
+      } catch (error) { toast(error.message, 'warning', 6000); }
     });
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
   }
@@ -214,6 +242,20 @@ export function openAccountModal() {
     });
     panel.querySelector('[data-account="logout"]')?.addEventListener('click', async () => { if (await confirmDialog('Se déconnecter de ce compte sur cet appareil ? Les données locales restent.', { title: 'Déconnexion', confirmText: 'Se déconnecter' })) { await logoutAccount(); render(); } });
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
+  }
+
+  function bindVerify() {
+    panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
+    panel.querySelector('[data-account="resend"]')?.addEventListener('click', async () => {
+      try { await resendVerification(pendingEmail); toast('Nouveau code envoyé', 'success'); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('#account-verify')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = (e.target.querySelector('[name="code"]')?.value || '').trim();
+      try { await verifyAccount(pendingEmail, code); mode = 'main'; toast('Adresse confirmée', 'success'); await afterLogin(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
   }
 
   function bindReset() {

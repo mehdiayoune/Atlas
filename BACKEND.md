@@ -118,7 +118,9 @@ Autorise les notifications quand le navigateur le demande. Sur iPhone, installe 
 
 Un compte e-mail + mot de passe permet de retrouver son carnet sur un autre appareil.
 
-- **Inscription / connexion** : e-mail + mot de passe (10 caractères minimum). Aucun e-mail n’est envoyé.
+- **Inscription / connexion** : e-mail + mot de passe (10 caractères minimum).
+- **Vérification d’e-mail (optionnelle)** : si SMTP est configuré, un code à 6 chiffres est envoyé et la connexion reste bloquée tant qu’il n’est pas confirmé. Le code est stocké haché, avec expiration 24 h. On ne peut pas prouver qu’une boîte existe sans y envoyer quelque chose : la vérification prouve que la personne contrôle l’adresse, pas plus.
+- **SMTP** : `ATLAS_SMTP_HOST`, `ATLAS_SMTP_PORT` (587 par défaut), `ATLAS_SMTP_USER`, `ATLAS_SMTP_PASSWORD`, `ATLAS_SMTP_FROM`. Exemple Gmail gratuit : `smtp.gmail.com`, port `587`, ton adresse Gmail comme user/from, et un **mot de passe d’application** Gmail (pas ton mot de passe normal). Sans SMTP, les comptes sont créés sans vérification, comme avant.
 - **Mots de passe** : hachés avec `scrypt` (sel aléatoire), jamais stockés en clair.
 - **Sessions** : jeton aléatoire de 256 bits, seul son hash est stocké, expiration 30 jours.
 - **Code de secours** : affiché une seule fois à la création. Il permet de changer un mot de passe oublié. Sans lui, pas de récupération.
