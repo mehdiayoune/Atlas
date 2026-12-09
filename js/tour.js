@@ -1,23 +1,55 @@
 // tour.js — tutoriel interactif : montre l’interface réelle, une idée à la fois.
-import { setSettings } from './store.js';
+// Positionnement mesuré APRÈS le scroll (pas pendant), toujours contenu dans l’écran.
+import { setSettings, getState } from './store.js';
 import { navigate } from './router.js';
 
 const STEPS = [
-  { target: '.simple-welcome', title: 'Bienvenue dans Atlas', text: 'Atlas est ton carnet personnel : ce que tu dois faire, ce que tu suis, ce que tu apprends. Tout reste sur cet appareil, sauf si tu crées un compte.' },
-  { target: '#simple-capture-input', title: 'Écris une action', text: 'Un verbe et un résultat suffisent. Tu peux aussi ajouter « demain », « p1 », « @Projet », « #tag » ou « 30m » dans la même phrase.' },
-  { target: '.simple-capture-preview', title: 'Atlas montre ce qu’il a compris', text: 'Avant d’ajouter, cet aperçu t’explique comment la phrase sera interprétée. Rien n’est créé tant que tu n’as pas cliqué « Ajouter ».' },
-  { target: '.simple-priorities', title: 'Une seule chose à la fois', text: 'Trois priorités maximum. Commence par la première, termine-la, puis reviens. Le reste peut attendre.' },
-  { target: '.briefing-strip', title: 'Le point du jour', text: 'Quand tu veux un résumé : ce qui est prévu, ce qui bloque, et par quoi commencer. Le briefing s’ouvre en un clic.' },
-  { target: '.simple-rest', title: 'Le reste ne te saute pas dessus', text: 'Rituel du jour, projets et guide sont repliés ici. Ouvre-les seulement quand tu en as besoin.', prepare: (el) => { el.open = true; } },
-  { target: '.sidebar-nav', title: 'Tout est là, mais hiérarchisé', text: 'Mode simple montre l’essentiel. Le Mode avancé débloque les filtres, le Kanban, les habitudes, le focus, les statistiques et la revue.' },
+  { target: null, title: 'Atlas en deux minutes', text: 'Un tour rapide de l’essentiel : capturer, choisir une action, retrouver le reste. Rien n’est modifié pendant le tour.', intro: true },
+  { target: '#simple-title', title: 'Bienvenue dans Atlas', text: 'Atlas est ton carnet personnel : ce que tu dois faire, ce que tu suis et ce que tu apprends. Tout reste sur cet appareil, sauf si tu crées un compte.' },
+  { target: '#simple-capture-input', title: 'Écris une action', text: 'Un verbe et un résultat suffisent. Date, priorité, projet, tag ou durée peuvent tenir dans la même phrase.', example: 'Appeler Paul demain p2 @{Perso} 15m' },
+  { target: '.simple-capture-preview', title: 'Atlas montre ce qu’il a compris', text: 'Cet aperçu s’actualise pendant que tu tapes. Rien n’est créé avant le clic sur « Ajouter ».', example: 'demain → 10 déc. · p2 → Haute · 15m → 15 min' },
+  { target: '.simple-priorities .task-card', title: 'Une seule chose à la fois', text: 'Trois priorités maximum. Commence par la première, termine-la, puis reviens. Le reste peut attendre.', example: 'La première ligne est toujours la prochaine action.' },
+  { target: '.briefing-strip', title: 'Le point du jour', text: 'Un résumé court : ce qui est prévu, ce qui bloque, et par quoi commencer. Ouvre-le quand tu es perdu.', example: 'Agenda, retards, habitudes, prochaine action.' },
+  { target: '.simple-rest > summary', title: 'Le reste ne te saute pas dessus', text: 'Rituel du jour, projets et guide sont repliés ici. Ouvre-les seulement quand tu en as besoin.', example: 'Un clic sur « Plus d’outils ».', prepare: (el) => { el.closest('details').open = true; } },
+  { target: '.sidebar-nav', title: 'Tout est là, mais hiérarchisé', text: 'Le Mode simple montre l’essentiel. Le Mode avancé débloque filtres, Kanban, habitudes, focus, statistiques et revue.', example: 'Paramètres → Simplicité pour changer.' },
   { target: null, title: 'Tu connais l’essentiel', text: 'Capture, choisis une chose, termine. Tu peux revoir ce tour depuis Aide ou Ctrl+K. Rien n’est perdu en explorant.' },
 ];
 
-const prefersReduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
+const PAD = 6;
+const MARGIN = 12;
 let overlay = null;
 let stepIndex = 0;
 let previouslyFocused = null;
+let restWasOpen = null;
+let rafPending = false;
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const prefersReduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function mascot() {
+  return `<svg class="tour-mascot-svg" viewBox="0 0 96 110" aria-hidden="true" focusable="false">
+    <ellipse class="mascot-ground" cx="48" cy="104" rx="18" ry="4"/>
+    <g class="mascot-figure">
+      <g class="mascot-leg mascot-leg-left"><path d="M40 84v15"/><path d="M35 100h9"/></g>
+      <g class="mascot-leg mascot-leg-right"><path d="M56 84v15"/><path d="M52 100h9"/></g>
+      <path class="mascot-arm mascot-arm-rest" d="M27 58 17 68"/>
+      <path class="mascot-arm mascot-arm-point" d="M69 55 86 43"/>
+      <circle class="mascot-body" cx="48" cy="58" r="26"/>
+      <circle class="mascot-cheek" cx="32" cy="64" r="4"/>
+      <circle class="mascot-cheek" cx="64" cy="64" r="4"/>
+      <g class="mascot-eyes">
+        <ellipse class="mascot-eye" cx="39" cy="53" rx="4.2" ry="5.2"/>
+        <ellipse class="mascot-eye" cx="57" cy="53" rx="4.2" ry="5.2"/>
+        <circle class="mascot-pupil" cx="39" cy="54" r="1.9"/>
+        <circle class="mascot-pupil" cx="57" cy="54" r="1.9"/>
+      </g>
+      <path class="mascot-mouth" d="M42 66c3 3.2 9 3.2 12 0"/>
+      <g class="mascot-badge"><circle cx="48" cy="78" r="6.5"/><path d="M48 74v3.4l2.4 1.6"/></g>
+      <path class="mascot-antenna" d="M48 32V25"/>
+      <circle class="mascot-tip" cx="48" cy="22" r="4"/>
+    </g>
+  </svg>`;
+}
 
 function ensureHome() {
   const path = location.hash.replace(/^#/, '').split('?')[0] || '/';
@@ -36,16 +68,36 @@ function renderCard() {
   const dots = STEPS.map((_, i) => `<span class="tour-dot ${i === stepIndex ? 'active' : ''}"></span>`).join('');
   const card = overlay.querySelector('.tour-card');
   card.innerHTML = `
+    <div class="tour-progressbar" aria-hidden="true"><i style="width:${((stepIndex + 1) / STEPS.length) * 100}%"></i></div>
     <p class="tour-progress">Étape ${stepIndex + 1} sur ${STEPS.length}</p>
     <h3 id="tour-title">${step.title}</h3>
-    <p>${step.text}</p>
+    <p class="tour-text">${step.text}</p>
+    ${step.example ? `<p class="tour-example"><span>Exemple</span><code>${step.example}</code></p>` : ''}
     <div class="tour-actions">
       <span class="tour-dots" aria-hidden="true">${dots}</span>
-      <button class="btn btn-ghost btn-sm" type="button" data-tour="skip">Passer</button>
       ${stepIndex > 0 ? `<button class="btn btn-ghost btn-sm" type="button" data-tour="prev">Précédent</button>` : ''}
-      <button class="btn btn-primary btn-sm" type="button" data-tour="next">${stepIndex === STEPS.length - 1 ? 'Terminer' : 'Suivant'}</button>
+      <button class="btn btn-primary btn-sm" type="button" data-tour="next">${stepIndex === STEPS.length - 1 ? 'Terminer' : step.intro ? 'Commencer' : 'Suivant'}</button>
     </div>`;
   card.setAttribute('aria-labelledby', 'tour-title');
+  card.classList.remove('tour-card-in');
+  void card.offsetWidth;
+  card.classList.add('tour-card-in');
+}
+
+function cardPosition(rect, cardWidth, cardHeight, viewportWidth, viewportHeight) {
+  const centeredLeft = clamp(rect.left + rect.width / 2 - cardWidth / 2, MARGIN, viewportWidth - cardWidth - MARGIN);
+  const spaceBelow = viewportHeight - rect.bottom - MARGIN;
+  const spaceAbove = rect.top - MARGIN;
+  const spaceRight = viewportWidth - rect.right - MARGIN;
+  const spaceLeft = rect.left - MARGIN;
+  const candidates = [];
+  if (spaceBelow >= cardHeight) candidates.push({ top: rect.bottom + 12, left: centeredLeft, score: 40 + spaceBelow });
+  if (spaceAbove >= cardHeight) candidates.push({ top: rect.top - cardHeight - 12, left: centeredLeft, score: 30 + spaceAbove });
+  if (spaceRight >= cardWidth) candidates.push({ top: clamp(rect.top, MARGIN, viewportHeight - cardHeight - MARGIN), left: rect.right + 12, score: 20 + spaceRight });
+  if (spaceLeft >= cardWidth) candidates.push({ top: clamp(rect.top, MARGIN, viewportHeight - cardHeight - MARGIN), left: rect.left - cardWidth - 12, score: 10 + spaceLeft });
+  if (candidates.length) return candidates.sort((a, b) => b.score - a.score)[0];
+  // Dernier recours : en bas de l’écran, entièrement visible.
+  return { top: Math.max(MARGIN, viewportHeight - cardHeight - MARGIN), left: centeredLeft };
 }
 
 function place() {
@@ -54,44 +106,116 @@ function place() {
   const target = stepTarget(step);
   const spot = overlay.querySelector('.tour-spotlight');
   const card = overlay.querySelector('.tour-card');
-  const isSmall = window.innerWidth < 600;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isSmall = vw < 600;
 
-  if (target) {
-    target.scrollIntoView({ block: 'center', behavior: prefersReduced() ? 'auto' : 'smooth' });
-    const rect = target.getBoundingClientRect();
-    const pad = 6;
-    spot.hidden = false;
-    spot.style.left = `${Math.max(4, rect.left - pad)}px`;
-    spot.style.top = `${Math.max(4, rect.top - pad)}px`;
-    spot.style.width = `${Math.min(window.innerWidth - 8, rect.width + pad * 2)}px`;
-    spot.style.height = `${Math.min(window.innerHeight - 8, rect.height + pad * 2)}px`;
+  card.style.maxHeight = `${vh - MARGIN * 2}px`;
 
-    if (!isSmall) {
-      const cardWidth = Math.min(370, window.innerWidth - 24);
-      card.style.width = `${cardWidth}px`;
-      const cardHeight = card.offsetHeight;
-      let left = rect.left + rect.width / 2 - cardWidth / 2;
-      left = Math.max(12, Math.min(left, window.innerWidth - cardWidth - 12));
-      let top = rect.bottom + 14;
-      if (top + cardHeight > window.innerHeight - 12) top = rect.top - cardHeight - 14;
-      if (top < 12) top = Math.max(12, Math.min(window.innerHeight - cardHeight - 12, rect.bottom + 14));
-      card.style.left = `${left}px`;
-      card.style.top = `${top}px`;
-      card.style.bottom = 'auto';
-    }
-  } else {
+  if (!target) {
     spot.hidden = true;
+    card.classList.add('centered');
+    card.style.left = '';
+    card.style.top = '';
+    card.style.bottom = '';
+    const cr = card.getBoundingClientRect();
+    placeMascot(cr.left, cr.top, cr.width, cr.height, null, vw, vh);
+    return;
   }
-  card.classList.toggle('centered', !target || isSmall);
+
+  // Scroll instantané PUIS mesure : c’était le bug du tutoriel qui sortait de l’écran.
+  // On place la cible vers le haut pour laisser la carte respirer en dessous,
+  // au lieu de la centrer (la carte chevauchait alors l’élément visé).
+  const before = target.getBoundingClientRect();
+  const desiredTop = Math.max(12, Math.min(140, vh * 0.2));
+  if (Math.abs(before.top - desiredTop) > 4) window.scrollBy(0, before.top - desiredTop);
+  const rect = target.getBoundingClientRect();
+  spot.hidden = false;
+  const spotLeft = clamp(rect.left - PAD, 4, vw - 8);
+  const spotTop = clamp(rect.top - PAD, 4, vh - 8);
+  spot.style.left = `${spotLeft}px`;
+  spot.style.top = `${spotTop}px`;
+  spot.style.width = `${Math.max(24, Math.min(rect.width + PAD * 2, vw - spotLeft - 4))}px`;
+  spot.style.height = `${Math.max(24, Math.min(rect.height + PAD * 2, vh - spotTop - 4))}px`;
+
+  if (isSmall) {
+    card.classList.add('centered-bottom');
+    card.style.left = '';
+    card.style.top = '';
+    card.style.bottom = '';
+    const cr = card.getBoundingClientRect();
+    placeMascot(cr.left, cr.top, cr.width, cr.height, rect, vw, vh);
+    return;
+  }
+  card.classList.remove('centered', 'centered-bottom');
+  const cardWidth = Math.min(370, vw - MARGIN * 2);
+  card.style.width = `${cardWidth}px`;
+  const cardHeight = card.offsetHeight;
+  const position = cardPosition(rect, cardWidth, cardHeight, vw, vh);
+  const cardLeft = clamp(position.left, MARGIN, vw - cardWidth - MARGIN);
+  const cardTop = clamp(position.top, MARGIN, vh - cardHeight - MARGIN);
+  card.style.left = `${cardLeft}px`;
+  card.style.top = `${cardTop}px`;
+  card.style.bottom = 'auto';
+  placeMascot(cardLeft, cardTop, cardWidth, cardHeight, rect, vw, vh);
+}
+
+function placeMascot(cardLeft, cardTop, cardWidth, cardHeight, rect, vw, vh) {
+  const el = overlay?.querySelector('.tour-mascot');
+  if (!el) return;
+  const mw = 76;
+  const mh = 88;
+  let left = clamp(cardLeft + cardWidth - mw + 16, 8, vw - mw - 8);
+  let top = cardTop - mh + 8;
+  if (top < 8) {
+    top = clamp(cardTop + cardHeight - 8, 8, vh - mh - 8);
+    left = clamp(cardLeft - 18, 8, vw - mw - 8);
+  }
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+
+  // Les pupilles suivent la cible, la main pointe vers elle.
+  const centerX = left + mw / 2;
+  const targetCenterX = rect ? rect.left + rect.width / 2 : centerX;
+  el.style.setProperty('--look-x', `${clamp((targetCenterX - centerX) / 34, -2, 2)}px`);
+  el.classList.toggle('pointing', !!rect);
+
+  const previousLeft = Number(el.dataset.left || -999);
+  const previousTop = Number(el.dataset.top || -999);
+  if (Math.hypot(left - previousLeft, top - previousTop) > 12) {
+    el.classList.add('walking');
+    clearTimeout(el._walkTimer);
+    el._walkTimer = setTimeout(() => el.classList.remove('walking'), 700);
+  }
+  el.dataset.left = left;
+  el.dataset.top = top;
+
+  el.classList.remove('talking');
+  void el.offsetWidth;
+  el.classList.add('talking');
+  clearTimeout(el._talkTimer);
+  el._talkTimer = setTimeout(() => el.classList.remove('talking'), 1100);
+}
+
+function schedulePlace() {
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(() => { rafPending = false; place(); });
 }
 
 function update() {
   renderCard();
   const step = STEPS[stepIndex];
   const target = stepTarget(step);
-  if (target && step.prepare) { try { step.prepare(target); } catch { /* noop */ } }
-  requestAnimationFrame(place);
-  overlay.querySelector('[data-tour="next"]')?.focus({ preventScroll: true });
+  if (target && step.prepare) {
+    const details = target.closest?.('details') || (target.tagName === 'DETAILS' ? target : null);
+    if (details && restWasOpen === null) restWasOpen = details.open;
+    try { step.prepare(target); } catch { /* noop */ }
+  }
+  requestAnimationFrame(() => {
+    place();
+    overlay?.querySelector('[data-tour="next"]')?.focus({ preventScroll: true });
+  });
 }
 
 function next() {
@@ -99,11 +223,33 @@ function next() {
   stepIndex++;
   update();
 }
-function prev() { if (stepIndex > 0) { stepIndex--; update(); } }
+
+function prev() {
+  if (stepIndex > 0) { stepIndex--; update(); }
+}
 
 function finish() {
   setSettings({ tourDone: true });
   closeTour();
+}
+
+function onKeydown(event) {
+  if (!overlay) return;
+  if (event.key === 'Escape') { event.preventDefault(); finish(); return; }
+  if (event.key === 'ArrowRight') { event.preventDefault(); next(); return; }
+  if (event.key === 'ArrowLeft') { event.preventDefault(); prev(); return; }
+  if (event.key === 'Enter') {
+    if (event.target?.closest?.('button')) return; // laisse le bouton faire son travail
+    event.preventDefault(); next(); return;
+  }
+  if (event.key === 'Tab') {
+    const focusables = [...overlay.querySelectorAll('.tour-card button')];
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
 }
 
 export function closeTour() {
@@ -111,21 +257,12 @@ export function closeTour() {
   overlay._cleanup?.();
   overlay.remove();
   overlay = null;
-  try { previouslyFocused?.focus?.(); } catch { /* noop */ }
-}
-
-function onKeydown(event) {
-  if (!overlay) return;
-  if (event.key === 'Escape') { event.preventDefault(); finish(); return; }
-  if (event.key === 'ArrowRight' || event.key === 'Enter') { const inButton = event.target?.closest?.('button'); if (event.key === 'Enter' && inButton) return; event.preventDefault(); next(); return; }
-  if (event.key === 'ArrowLeft') { event.preventDefault(); prev(); return; }
-  if (event.key === 'Tab') {
-    const focusables = [...overlay.querySelectorAll('.tour-card button')];
-    if (!focusables.length) return;
-    const first = focusables[0]; const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  if (restWasOpen !== null) {
+    const rest = document.querySelector('.simple-rest');
+    if (rest) rest.open = restWasOpen;
+    restWasOpen = null;
   }
+  try { previouslyFocused?.focus?.(); } catch { /* noop */ }
 }
 
 export async function openTour() {
@@ -139,7 +276,7 @@ export async function openTour() {
   overlay.className = 'tour-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.innerHTML = `<div class="tour-spotlight" aria-hidden="true"></div><div class="tour-card" tabindex="-1"></div>`;
+  overlay.innerHTML = `<div class="tour-spotlight" aria-hidden="true"></div><div class="tour-mascot" aria-hidden="true">${mascot()}</div><div class="tour-card" tabindex="-1"></div>`;
   document.body.appendChild(overlay);
 
   overlay.addEventListener('click', (event) => {
@@ -147,12 +284,23 @@ export async function openTour() {
     if (!btn) return;
     if (btn.dataset.tour === 'next') next();
     else if (btn.dataset.tour === 'prev') prev();
-    else if (btn.dataset.tour === 'skip') finish();
   });
   document.addEventListener('keydown', onKeydown, true);
-  window.addEventListener('resize', place);
-  overlay._cleanup = () => { document.removeEventListener('keydown', onKeydown, true); window.removeEventListener('resize', place); };
+  window.addEventListener('resize', schedulePlace);
+  document.addEventListener('scroll', schedulePlace, true);
+  overlay._cleanup = () => {
+    document.removeEventListener('keydown', onKeydown, true);
+    window.removeEventListener('resize', schedulePlace);
+    document.removeEventListener('scroll', schedulePlace, true);
+  };
 
   update();
   return { close: closeTour };
+}
+
+// À appeler au démarrage : le tutoriel est obligatoire une fois par appareil.
+export function maybeStartTour() {
+  if (getState().settings.tourDone) return false;
+  setTimeout(() => { if (!overlay) openTour(); }, 700);
+  return true;
 }

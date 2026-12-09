@@ -27,7 +27,7 @@ import { openPalette, closePalette, togglePalette, isPaletteOpen, registerComman
 import { openQuickAdd } from './quickadd.js';
 import { openOnboarding } from './onboarding.js';
 import { renderBriefing, mountBriefing } from './briefing.js';
-import { openTour } from './tour.js';
+import { openTour, maybeStartTour } from './tour.js';
 import './install.js'; // capture l’invite d’installation PWA
 import { wirePushSync, pullFeed } from './push.js';
 import { wireAccountSync } from './account.js';
@@ -413,6 +413,7 @@ function boot() {
     const s = getState();
     const fresh = !s.tasks.length && !s.projects.length && !s.notes.length && !s.habits.length && !s.journal.length && !s.goals.length;
     if (fresh && !s.settings.onboarded) setTimeout(() => openOnboarding(), 450);
+    else maybeStartTour();
   }
 
   // Rappels : vérification périodique + rattrapage + digest

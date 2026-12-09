@@ -576,19 +576,62 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 /* tutoriel interactif */
 .tour-overlay { position: fixed; inset: 0; z-index: 250; }
-.tour-spotlight { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .48); pointer-events: none; transition: left .25s var(--ease), top .25s var(--ease), width .25s var(--ease), height .25s var(--ease); }
-.tour-card { position: fixed; width: min(370px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); z-index: 251; animation: atlas-pop .2s var(--ease); }
-.tour-card h3 { font-size: 1.08rem; margin-bottom: 5px; }
-.tour-card p { color: var(--muted); font-size: .87rem; margin-bottom: 0; }
+.tour-spotlight {
+  position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5); pointer-events: none;
+  transition: left .18s var(--ease), top .18s var(--ease), width .18s var(--ease), height .18s var(--ease);
+}
+.tour-card {
+  position: fixed; width: min(370px, calc(100vw - 24px)); background: var(--panel);
+  border: 1px solid var(--border-strong); border-radius: 20px; padding: 18px;
+  box-shadow: var(--shadow); z-index: 251; overflow-y: auto;
+}
+.tour-card.centered { left: 50% !important; top: 50% !important; bottom: auto !important; transform: translate(-50%, -50%); }
+.tour-card.centered-bottom { left: 12px !important; right: 12px; top: auto !important; bottom: 12px !important; width: auto !important; transform: none; }
+.tour-card-in { animation: tour-in .22s var(--ease); }
+@keyframes tour-in { from { opacity: .6; transform: translateY(5px) scale(.99); } to { opacity: 1; transform: none; } }
+.tour-card h3 { font-size: 1.12rem; margin-bottom: 5px; }
+.tour-text { color: var(--muted); font-size: .87rem; margin-bottom: 0; }
+.tour-example { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.tour-example span { font-weight: 650; }
+.tour-example code { background: var(--panel-2); border-radius: 5px; padding: 2px 6px; color: var(--text); font-size: .76rem; }
 .tour-progress { color: var(--faint); font-size: .68rem; font-weight: 650; margin-bottom: 5px; }
+.tour-progressbar { height: 3px; border-radius: 999px; background: var(--panel-3); margin-bottom: 12px; overflow: hidden; }
+.tour-progressbar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .35s var(--ease); }
 .tour-actions { display: flex; align-items: center; gap: 5px; margin-top: 14px; flex-wrap: wrap; }
 .tour-dots { display: flex; gap: 4px; margin-right: auto; }
 .tour-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--panel-3); }
 .tour-dot.active { background: var(--accent); }
-.tour-card.centered { left: 50% !important; top: 50% !important; bottom: auto; transform: translate(-50%, -50%); }
-@media (max-width: 600px) {
-  .tour-card { left: 12px !important; right: 12px; top: auto !important; bottom: 12px; width: auto; transform: none; }
+
+/* mascotte vivante : elle marche, cligne, regarde et pointe */
+.tour-mascot {
+  position: fixed; width: 76px; height: 88px; z-index: 252; pointer-events: none;
+  transition: left .6s var(--ease), top .6s var(--ease);
 }
+.tour-mascot-svg { width: 100%; height: 100%; overflow: visible; }
+.mascot-ground { fill: rgba(0, 0, 0, .16); }
+.mascot-figure { transform-box: view-box; transform-origin: 48px 92px; animation: mascot-bob 2.8s ease-in-out infinite; }
+.mascot-body { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.2; }
+.mascot-cheek { fill: var(--accent); opacity: .18; }
+.mascot-eye { fill: var(--text); transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.8s infinite; }
+.mascot-pupil { fill: var(--bg); transform: translate(var(--look-x, 0px), 0); transition: transform .5s var(--ease); }
+.mascot-mouth { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; transform-box: fill-box; transform-origin: center; }
+.mascot-arm { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; }
+.mascot-arm-point { transform-box: view-box; transform-origin: 69px 55px; transition: transform .4s var(--ease); }
+.tour-mascot.pointing .mascot-arm-point { transform: rotate(-16deg); }
+.mascot-leg { fill: none; stroke: var(--text); stroke-width: 2.2; stroke-linecap: round; transform-box: fill-box; transform-origin: top center; }
+.mascot-leg-left { animation: mascot-step-a 2.8s ease-in-out infinite; }
+.mascot-leg-right { animation: mascot-step-b 2.8s ease-in-out infinite; }
+.tour-mascot.walking .mascot-leg-left, .tour-mascot.walking .mascot-leg-right { animation-duration: .5s; }
+.mascot-badge circle, .mascot-badge path { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.mascot-antenna { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.mascot-tip { fill: var(--accent); animation: mascot-pulse 2.2s ease-in-out infinite; }
+.tour-mascot.talking .mascot-mouth { animation: mascot-talk .18s ease-in-out 6; }
+@keyframes mascot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes mascot-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.12); } }
+@keyframes mascot-step-a { 0%, 100% { transform: rotate(10deg); } 50% { transform: rotate(-10deg); } }
+@keyframes mascot-step-b { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+@keyframes mascot-talk { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.35); } }
+@keyframes mascot-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
 /* ---------- mouvement ---------- */
 @keyframes rise { from { transform: translateY(10px); } to { transform: none; } }

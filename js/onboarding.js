@@ -5,6 +5,7 @@ import { openModal, toast } from './components.js';
 import { getState, setProfile, setSettings, createProject, createTask } from './store.js';
 import { navigate } from './router.js';
 import { openAccountModal } from './account.js';
+import { maybeStartTour } from './tour.js';
 
 export function openOnboarding() {
   let step = 1;
@@ -18,6 +19,7 @@ export function openOnboarding() {
     setSettings({ onboarded: true });
     close();
     navigate('/');
+    maybeStartTour();
   }
 
   function createEverything(thenAccount = false) {
@@ -30,6 +32,7 @@ export function openOnboarding() {
     navigate('/');
     toast('Ton carnet est prêt', 'success');
     if (thenAccount) setTimeout(() => openAccountModal(), 300);
+    else maybeStartTour();
   }
 
   function render() {
