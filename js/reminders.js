@@ -87,6 +87,7 @@ export function createReminder(data = {}) {
       repeat: data.repeat || 'none',
       targetType: data.targetType || 'custom',
       targetId: data.targetId || '',
+      insistence: data.insistence || 'normal', // normale | importante | maximale (relances)
       enabled: data.enabled !== false,
       createdAt: nowIso(), updatedAt: nowIso(),
       lastTriggeredAt: null, snoozeUntil: null,
@@ -244,6 +245,8 @@ export function createReminderModal(preset = {}) {
       ${field('Titre du rappel', input('title', preset.title || '', { required: true, placeholder: 'Ex. Relancer, rendre, sport, revoir…' }))}
       ${field('Message', textarea('message', preset.message || '', { rows: 3, placeholder: 'Ce qu’il faut faire / noter…' }))}
       <div class="form-row">${field('Quand', input('at', at, { type: 'datetime-local', required: true }))}${field('Répéter', select('repeat', REMINDER_REPEATS, preset.repeat || 'none'))}</div>
+      <div class="form-row">${field('Insistance', select('insistence', [{ value: 'normal', label: 'Normale : 1 notification' }, { value: 'important', label: 'Importante : 2 notifications' }, { value: 'max', label: 'Maximale : 3 notifications' }], preset.insistence || 'normal'))}</div>
+      <p class="muted small" style="margin-top:-6px">Les relances n’arrivent que si le serveur push est activé sur cet appareil.</p>
       <div class="chip-row preset-row"><button class="chip chip-btn" type="button" data-preset-minutes="5">Dans 5 min</button><button class="chip chip-btn" type="button" data-preset-minutes="60">Dans 1 h</button><button class="chip chip-btn" type="button" data-preset-tomorrow="9">Demain 9 h</button><button class="chip chip-btn" type="button" data-preset-days="7">Dans 1 sem.</button></div>
       <div class="form-row">
         ${field('Lien', select('targetType', REMINDER_TARGETS.map((x) => ({ value: x.value, label: `${x.emoji} ${x.label}` })), targetType))}
@@ -262,7 +265,7 @@ export function createReminderModal(preset = {}) {
       form.querySelectorAll('[data-preset-days]').forEach((btn) => btn.addEventListener('click', () => { atInput.value = toDatetimeLocal(new Date(Date.now() + Number(btn.dataset.presetDays) * 86400000).toISOString()); }));
       form.querySelectorAll('[data-preset-tomorrow]').forEach((btn) => btn.addEventListener('click', () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(Number(btn.dataset.presetTomorrow) || 9, 0, 0, 0); atInput.value = toDatetimeLocal(d.toISOString()); }));
       form.addEventListener('submit', (e) => {
-        e.preventDefault(); const data = formData(form); const payload = { title: (data.title || '').trim() || 'Rappel', message: data.message || '', at: fromDatetimeLocal(data.at) || new Date().toISOString(), repeat: data.repeat || 'none', targetType: data.targetType || 'custom', targetId: data.targetId || '', enabled: data.enabled !== '0' };
+        e.preventDefault(); const data = formData(form); const payload = { title: (data.title || '').trim() || 'Rappel', message: data.message || '', at: fromDatetimeLocal(data.at) || new Date().toISOString(), repeat: data.repeat || 'none', targetType: data.targetType || 'custom', targetId: data.targetId || '', insistence: data.insistence || 'normal', enabled: data.enabled !== '0' };
         if (isEdit) updateReminder(preset.id, payload); else createReminder(payload); toast(isEdit ? 'Rappel enregistré' : 'Rappel créé', 'success'); close(); checkReminders();
       });
     },
@@ -278,7 +281,7 @@ function renderReminderCard(r) {
   return `<article class="card reminder-card reminder-${state}">
     <div class="reminder-card-head"><span class="reminder-icon">${emoji}</span><div class="reminder-title"><h3>${escapeHtml(r.title)}</h3><p class="muted small">${escapeHtml(formatReminderAt(reminderDueAt(r)))}</p></div><span class="chip ${state === 'overdue' ? 'overdue' : ''}">${reminderStatusLabel(r)}</span></div>
     ${r.message ? `<p class="reminder-message">${escapeHtml(r.message)}</p>` : ''}
-    <div class="chip-row"><span class="chip">${escapeHtml(repeat)}</span><span class="chip">${escapeHtml(type)}</span>${r.snoozeUntil ? `<span class="chip">Reporté à ${escapeHtml(formatReminderAt(r.snoozeUntil))}</span>` : ''}</div>
+    <div class="chip-row"><span class="chip">${escapeHtml(repeat)}</span><span class="chip">${escapeHtml(type)}</span>${r.insistence && r.insistence !== 'normal' ? `<span class="chip">${r.insistence === 'max' ? 'Insistance maximale' : 'Insistante'}</span>` : ''}${r.snoozeUntil ? `<span class="chip">Reporté à ${escapeHtml(formatReminderAt(r.snoozeUntil))}</span>` : ''}</div>
     <div class="reminder-actions">
       <button class="btn btn-sm btn-ghost" type="button" data-action="edit-reminder" data-id="${r.id}">Modifier</button>
       <button class="btn btn-sm btn-ghost" type="button" data-action="snooze-reminder" data-id="${r.id}" data-minutes="10" title="Le rappel revient dans 10 minutes">Reporter 10 min</button>

@@ -106,6 +106,39 @@ atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': '
 status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'date invalide'}, token)
 assert status == 200 and data['action'] == 'none', (status, data)
 
+# --- rappels insistants : QStash simulé ---
+from datetime import datetime, timedelta, timezone  # noqa: E402
+from urllib.parse import parse_qs, urlparse  # noqa: E402
+
+os.environ['QSTASH_TOKEN'] = 'qstash-test'
+os.environ['ATLAS_PUBLIC_URL'] = 'https://atlas.example'
+os.environ['ATLAS_CRON_SECRET'] = 'cron-secret-test'
+
+published = []
+cancelled = []
+atlas.qstash_publish = lambda destination, payload=None, not_before=None, dedup_id='': (published.append(destination) or f'msg_{len(published)}')
+atlas.qstash_cancel = lambda message_id: cancelled.append(message_id)
+
+future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+status, data = call('/api/atlas?action=sync', 'POST', {'reminders': [{'id': 'r-max', 'title': 'Max', 'at': future, 'insistence': 'max'}]}, token)
+assert status == 200 and len(published) == 3, (status, data, published)
+
+call('/api/atlas?action=sync', 'POST', {'reminders': [{'id': 'r-max', 'title': 'Max', 'at': future, 'insistence': 'max'}]}, token)
+assert len(published) == 3, 'une synchro identique ne doit pas replanifier'
+
+query = urlparse(published[0]).query
+status, data = call('/api/atlas?action=push-due&' + query, 'POST')
+assert status == 200, (status, data)
+
+params = parse_qs(query)
+params['t'] = ['mauvais-jeton']
+bad_query = '&'.join(f'{k}={v[0]}' for k, v in params.items())
+status, _ = call('/api/atlas?action=push-due&' + bad_query, 'POST')
+assert status == 401, status
+
+call('/api/atlas?action=sync', 'POST', {'reminders': [{'id': 'r-max', 'title': 'Max', 'at': future, 'insistence': 'max', 'enabled': False}]}, token)
+assert len(cancelled) == 3, cancelled
+
 server.shutdown()
 print('API FLOW OK')
 

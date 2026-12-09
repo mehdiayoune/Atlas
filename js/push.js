@@ -101,7 +101,7 @@ export async function syncDevice(subscriptionOverride = null) {
   if (!identity.enabled) return { skipped: true };
   const s = getState();
   const feedUrl = (s.calendarFeeds || []).find((f) => f.url)?.url || '';
-  const reminders = (s.reminders || []).filter((r) => r.enabled && r.at).slice(0, 200).map((r) => ({ id: r.id, title: r.title, message: r.message, at: r.at, repeat: r.repeat, enabled: true }));
+  const reminders = (s.reminders || []).filter((r) => r.enabled && r.at).slice(0, 200).map((r) => ({ id: r.id, title: r.title, message: r.message, at: r.at, repeat: r.repeat, insistence: r.insistence || 'normal', enabled: true }));
   let subscription = subscriptionOverride;
   if (subscription === null) { const registration = await navigator.serviceWorker.ready; subscription = (await registration.pushManager.getSubscription())?.toJSON() || null; }
   const result = await api('sync', { method: 'POST', body: { reminders, feedUrl, push: subscription } });

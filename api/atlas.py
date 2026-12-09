@@ -170,6 +170,7 @@ def clean_reminders(items) -> list:
             'message': str(item.get('message') or '')[:500],
             'at': iso(at),
             'repeat': str(item.get('repeat') or 'none')[:20],
+            'insistence': str(item.get('insistence') or 'normal') if str(item.get('insistence') or 'normal') in ('normal', 'important', 'max') else 'normal',
             'enabled': item.get('enabled', True) is not False,
         })
     return out
@@ -578,6 +579,127 @@ def do_pull_state(handler):
     return 200, {'state': record.get('state'), 'revision': int(record.get('revision') or 0), 'updatedAt': record.get('updatedAt') or ''}
 
 
+# ---------- rappels insistants : planificateur QStash (optionnel) ----------
+JOB_STAGES = {'normal': [0], 'important': [0, 10], 'max': [0, 10, 20]}
+
+
+def qstash_enabled() -> bool:
+    return bool(env('QSTASH_TOKEN'))
+
+
+def qstash_base() -> str:
+    return env('QSTASH_URL', 'https://qstash.upstash.io').rstrip('/')
+
+
+def qstash_publish(destination: str, payload: dict | None = None, not_before: float | None = None, dedup_id: str = '') -> str:
+    token = env('QSTASH_TOKEN')
+    if not token:
+        return ''
+    headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+    if not_before:
+        headers['Upstash-Not-Before'] = str(int(not_before))
+    if dedup_id:
+        headers['Upstash-Dedup-Id'] = dedup_id[:180]
+    request = urllib.request.Request(f'{qstash_base()}/v2/publish/{destination}', data=json.dumps(payload or {}).encode(), method='POST', headers=headers)
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return str((json.loads(response.read().decode() or '{}')).get('messageId') or '')
+
+
+def qstash_cancel(message_id: str) -> None:
+    token = env('QSTASH_TOKEN')
+    if not token or not message_id:
+        return
+    request = urllib.request.Request(f'{qstash_base()}/v2/messages/{message_id}', method='DELETE', headers={'Authorization': f'Bearer {token}'})
+    try:
+        with urllib.request.urlopen(request, timeout=8):
+            pass
+    except Exception:
+        pass
+
+
+def job_token(device_id: str, reminder_id: str, at: str, stage: int) -> str:
+    secret = env('ATLAS_CRON_SECRET')
+    if not secret:
+        return ''
+    return hmac.new(secret.encode(), f'{device_id}|{reminder_id}|{at}|{stage}'.encode(), hashlib.sha256).hexdigest()[:40]
+
+
+def reminders_signature(reminders) -> str:
+    rows = sorted((str(r.get('id')), str(r.get('at')), str(r.get('insistence') or 'normal'), bool(r.get('enabled'))) for r in reminders)
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def refresh_jobs(device: dict) -> None:
+    if not qstash_enabled():
+        return
+    signature = reminders_signature(device.get('reminders', []))
+    if signature == device.get('jobsHash'):
+        return
+    for message_id in (device.get('jobs') or {}).values():
+        qstash_cancel(message_id)
+    device['jobs'] = {}
+    device['jobsHash'] = signature
+    public = (device.get('publicUrl') or '').rstrip('/')
+    if not public:
+        return
+    for reminder in device.get('reminders', []):
+        if not reminder.get('enabled'):
+            continue
+        try:
+            at = datetime.fromisoformat(reminder['at'])
+        except Exception:
+            continue
+        for stage in JOB_STAGES.get(reminder.get('insistence') or 'normal', [0]):
+            run_at = at + timedelta(minutes=stage)
+            if run_at < now_utc() - timedelta(minutes=2) or run_at > now_utc() + timedelta(days=60):
+                continue
+            token = job_token(device['id'], reminder['id'], reminder['at'], stage)
+            if not token:
+                return
+            destination = (f"{public}/api/atlas?action=push-due&dev={urllib.parse.quote(device['id'])}"
+                           f"&rid={urllib.parse.quote(reminder['id'])}&at={urllib.parse.quote(reminder['at'])}"
+                           f"&stage={stage}&t={token}")
+            try:
+                message_id = qstash_publish(destination, {'stage': stage}, not_before=run_at.timestamp(), dedup_id=f"{device['id']}-{reminder['id']}-{reminder['at']}-{stage}")
+            except Exception:
+                message_id = ''
+            if message_id:
+                device['jobs'][f"{reminder['id']}@{reminder['at']}@{stage}"] = message_id
+
+
+def do_push_due(handler):
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query)
+    get = lambda name: (query.get(name) or [''])[0]
+    device_id, reminder_id, at = get('dev'), get('rid'), get('at')
+    stage = int(get('stage') or 0)
+    expected = job_token(device_id, reminder_id, at, stage)
+    if not expected or not hmac.compare_digest(get('t'), expected):
+        return 401, {'error': 'Job non autorisé'}
+    device = load_device(device_id)
+    if not device:
+        return 404, {'error': 'Appareil inconnu'}
+    reminder = next((r for r in device.get('reminders', []) if r.get('id') == reminder_id and r.get('at') == at), None)
+    if not reminder or not reminder.get('enabled'):
+        return 200, {'ok': False, 'skipped': True}
+    stages = JOB_STAGES.get(reminder.get('insistence') or 'normal', [0])
+    suffix = '' if stage == 0 else ' · relance'
+    pushed = send_push(device.get('push'), {
+        'title': f"{reminder.get('title') or 'Rappel'}{suffix}",
+        'message': reminder.get('message') or 'C’est l’heure.',
+        'url': '/reminders', 'tag': f"atlas-{reminder_id}",
+    })
+    if stage >= max(stages):
+        following = next_repeat(reminder['at'], reminder.get('repeat') or 'none')
+        if following:
+            reminder['at'] = following
+        else:
+            reminder['enabled'] = False
+        device['jobsHash'] = ''
+        refresh_jobs(device)
+    save_device(device)
+    return 200, {'ok': pushed}
+
+
 # ---------- assistant IA (clé uniquement côté serveur) ----------
 def call_ai(url: str, key: str, payload: dict) -> dict:
     request = urllib.request.Request(
@@ -704,6 +826,12 @@ def do_sync(handler):
             device['push'] = {'endpoint': push['endpoint'][:2048], 'keys': {'p256dh': str(push['keys'].get('p256dh', ''))[:256], 'auth': str(push['keys'].get('auth', ''))[:64]}}
         else:
             return 400, {'error': 'Abonnement push invalide'}
+    host = handler.headers.get('Host') or ''
+    public = env('ATLAS_PUBLIC_URL')
+    if not public and host and not host.startswith(('localhost', '127.', '0.0.0.0', '[::1]')):
+        public = 'https://' + host
+    device['publicUrl'] = (public or '').rstrip('/')
+    refresh_jobs(device)
     save_device(device)
     return 200, {'ok': True, 'feedUpdatedAt': device.get('feedUpdatedAt') or '', 'push': bool(device.get('push')), 'reminders': len(device['reminders'])}
 
@@ -823,6 +951,8 @@ def route(method: str, action: str, handler):
         return do_me(handler)
     if action == 'reset' and method == 'POST':
         return do_reset(handler)
+    if action == 'push-due' and method in ('GET', 'POST'):
+        return do_push_due(handler)
     if action == 'assistant' and method == 'POST':
         return do_assistant(handler)
     if action == 'sync-state' and method == 'POST':

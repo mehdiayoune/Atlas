@@ -131,17 +131,39 @@ Un compte e-mail + mot de passe permet de retrouver son carnet sur un autre appa
 
 Les comptes sont indépendants du push : on peut utiliser l’un, l’autre, ou les deux.
 
+## Rappels insistants (optionnel, QStash)
+
+Pour envoyer une relance **à l’heure exacte même app fermée**, le serveur programme des appels avec QStash (même compte Upstash, offre gratuite).
+
+```text
+QSTASH_TOKEN        token QStash
+ATLAS_PUBLIC_URL    https://ton-domaine.vercel.app
+ATLAS_CRON_SECRET   déjà utilisé pour signer les jobs
+```
+
+- Insistance **normale** : 1 notification à l’heure.
+- **Importante** : à l’heure, puis +10 min.
+- **Maximale** : à l’heure, +10 min, +20 min.
+- Changer ou désactiver un rappel annule les jobs en attente.
+- Le jeton de chaque job est un HMAC signé avec `ATLAS_CRON_SECRET` : un tiers ne peut pas déclencher un envoi.
+- Sans `QSTASH_TOKEN`, tout continue de fonctionner : une seule notification au moment du cron, ou quand l’app est ouverte.
+- Les quotas gratuits QStash s’appliquent ; un échec de planification ne bloque jamais l’app.
+
 ## Assistant IA (optionnel)
 
 La clé du fournisseur ne va **jamais** dans le navigateur : l’app appelle `/api/atlas?action=assistant`, qui appelle le fournisseur.
 
+Fournisseur recommandé : **Groq** (gratuit, sans carte, compatible OpenAI).
+
 ```text
-ATLAS_AI_URL     endpoint compatible OpenAI, ex. https://api.groq.com/openai/v1/chat/completions
-ATLAS_AI_KEY     la clé du fournisseur
-ATLAS_AI_MODEL   ex. llama-3.1-8b-instant
+ATLAS_AI_URL   https://api.groq.com/openai/v1/chat/completions
+ATLAS_AI_MODEL gpt-oss-20b
+ATLAS_AI_KEY   ta clé Groq (console.groq.com/keys)
 ```
 
-Exemple gratuit : Groq, OpenRouter (modèles gratuits) ou Mistral. Les quotas dépendent du fournisseur.
+Le plan gratuit Groq est plafonné (de l’ordre de 30 requêtes/minute, 1 000/jour et 200 000 tokens/jour selon le modèle). C’est largement suffisant pour une phrase de temps en temps, pas pour un usage intensif.
+
+Alternatives compatibles : Gemini (`https://generativelanguage.googleapis.com/v1beta/openai/`), OpenRouter (`https://openrouter.ai/api/v1`). Les quotas et les conditions de données changent selon le fournisseur : à vérifier avant d’envoyer quoi que ce soit de personnel.
 
 - Sans ces variables, l’app utilise la **compréhension locale** des phrases (`planParse.js`) : aucun appel réseau.
 - Ce qui est envoyé au fournisseur : la phrase de l’utilisateur et au plus 10 titres/dates d’événements à venir. **Pas le reste du carnet.**
