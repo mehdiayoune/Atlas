@@ -10,6 +10,7 @@ export const NAV = [
     group: 'Principal',
     items: [
       { path: '/', label: 'Accueil', icon: 'home', title: 'Accueil' },
+      { path: '/briefing', label: 'Briefing', icon: 'sunrise', title: 'Briefing du jour' },
       { path: '/projects', label: 'Projets', icon: 'projects', title: 'Projets' },
       { path: '/tasks', label: 'Tâches', icon: 'tasks', title: 'Tâches' },
       { path: '/kanban', label: 'Kanban', icon: 'kanban', title: 'Kanban' },
@@ -56,11 +57,25 @@ const EXTRA_TITLES = {
 
 export function allNavItems() { return NAV.flatMap((g) => g.items); }
 
+// Marque Atlas animée : un « A » tenu dans un cercle de boussole, avec un point en orbite.
+function brandMark() {
+  return `<svg class="brand-mark" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false">
+    <circle class="brand-ring" cx="16" cy="16" r="13.2"/>
+    <path class="brand-tick" d="M16 1.4v3M16 27.6v3M1.4 16h3M27.6 16h3"/>
+    <g class="brand-needle">
+      <path class="needle-main" d="M16 6.8 19.1 16h-6.2z"/>
+      <path class="needle-tail" d="M16 25.2 12.9 16h6.2z"/>
+    </g>
+    <circle class="brand-hub" cx="16" cy="16" r="1.7"/>
+  </svg>`;
+}
+
 export const SIMPLE_NAV = [
   {
     group: '',
     items: [
       allNavItems().find((x) => x.path === '/') || { path: '/', label: 'Accueil', icon: 'home' },
+      allNavItems().find((x) => x.path === '/briefing') || { path: '/briefing', label: 'Briefing', icon: 'sunrise' },
       allNavItems().find((x) => x.path === '/tasks') || { path: '/tasks', label: 'Tâches', icon: 'tasks' },
       allNavItems().find((x) => x.path === '/projects') || { path: '/projects', label: 'Projets', icon: 'projects' },
       allNavItems().find((x) => x.path === '/calendar') || { path: '/calendar', label: 'Calendrier', icon: 'calendar' },
@@ -73,6 +88,7 @@ export const SIMPLE_NAV = [
 export function isSimpleMode() { return getState().settings.simpleMode !== false; }
 
 export function titleForPath(path) {
+  if (path === '/briefing') return 'Briefing';
   const item = allNavItems().find((i) => i.path === path);
   if (item) return item.title || item.label;
   if (path.startsWith('/projects/')) return 'Projet';
@@ -102,8 +118,8 @@ export function renderShell(appEl) {
     <a class="skip-link" id="skip-link" href="#content">Aller au contenu</a>
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <a class="brand" href="#/" aria-label="A Atlas accueil">
-          <span class="brand-logo">A</span>
+        <a class="brand" href="#/" aria-label="Atlas accueil">
+          <span class="brand-logo" aria-hidden="true">${brandMark()}</span>
           <span class="brand-name">Atlas</span>
         </a>
         <button class="icon-btn sidebar-close" id="sidebar-close" aria-label="Fermer le menu">${icon('x')}</button>
@@ -132,12 +148,13 @@ export function renderShell(appEl) {
           <h1 class="page-title" id="page-title">Accueil</h1>
         </div>
         <div class="topbar-right">
+          <button class="icon-btn briefing-topbar-btn" id="open-briefing" type="button" aria-label="Briefing du jour" title="Briefing du jour">${icon('sunrise')}</button>
           <button class="icon-btn notif-bell" id="notifications-toggle" type="button" aria-label="Rappels & notifications"><span aria-hidden="true">${icon('bell')}</span><span class="notif-badge" id="notif-badge" hidden>0</span></button>
-          <button class="search-trigger" id="open-palette" type="button">
+          <button class="search-trigger" id="open-palette" type="button" aria-label="Rechercher">
             ${icon('search')} <span class="search-trigger-label">Rechercher</span> <kbd>Ctrl K</kbd>
           </button>
           <button class="icon-btn" id="theme-toggle" type="button" aria-label="Changer de thème">${icon('moon')}</button>
-          <button class="btn btn-primary btn-sm" id="topbar-add" type="button">${icon('plus')} <span class="hide-sm">Nouveau</span></button>
+          <button class="btn btn-primary btn-sm" id="topbar-add" type="button" aria-label="Nouveau">${icon('plus')} <span class="hide-sm">Nouveau</span></button>
         </div>
       </header>
       <main class="content" id="content"></main>
@@ -149,6 +166,7 @@ export function renderShell(appEl) {
   document.getElementById('sidebar-toggle')?.addEventListener('click', () => app.classList.toggle('sidebar-open'));
   document.getElementById('sidebar-close')?.addEventListener('click', () => app.classList.remove('sidebar-open'));
   document.getElementById('notifications-toggle')?.addEventListener('click', () => navigate('/reminders'));
+  document.getElementById('open-briefing')?.addEventListener('click', () => navigate('/briefing'));
   document.getElementById('sidebar-backdrop')?.addEventListener('click', () => app.classList.remove('sidebar-open'));
   document.getElementById('open-settings')?.addEventListener('click', () => navigate('/settings'));
   document.getElementById('open-palette')?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('atlas:palette')));

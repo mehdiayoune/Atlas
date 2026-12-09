@@ -26,6 +26,7 @@ import { slugifyHeading } from './markdown.js';
 import { openPalette, closePalette, togglePalette, isPaletteOpen, registerCommands } from './palette.js';
 import { openQuickAdd } from './quickadd.js';
 import { openOnboarding } from './onboarding.js';
+import { renderBriefing, mountBriefing } from './briefing.js';
 import './install.js'; // capture l’invite d’installation PWA
 import { emptyState } from './components.js';
 import { icon } from './icons.js';
@@ -33,6 +34,7 @@ import { icon } from './icons.js';
 // ---------- routes ----------
 const ROUTES = [
   { path: '/', title: 'Accueil', render: renderDashboard, mount: mountDashboard },
+  { path: '/briefing', title: 'Briefing', render: renderBriefing, mount: mountBriefing },
   { path: '/projects', title: 'Projets', render: renderProjects, mount: mountProjects },
   { path: '/projects/:id', title: 'Projet', render: renderProject, mount: mountProject },
   { path: '/tasks', title: 'Tâches', render: renderTasks, mount: mountTasks },
@@ -65,6 +67,7 @@ let lastContentMarkup = null;
 let lastRenderedContentNode = null;
 
 const SIMPLE_PAGE_META = {
+  '/briefing': { subtitle: 'Une page, quelques secondes : ce qui est prévu, ce qui demande ton attention, et la seule chose à commencer.' },
   '/projects': { subtitle: 'Un projet = un résultat. Regarde la prochaine action et ce qui bloque ; ignore le reste pour l’instant.' },
   '/projects/:id': { subtitle: 'Clarifie le résultat recherché, puis choisis une prochaine action. Les jalons, notes et liens sont facultatifs.' },
   '/tasks': { subtitle: 'Capture, choisis une action concrète, termine. Commence par Aujourd’hui ou Boîte de réception.' },
@@ -91,6 +94,7 @@ const SIMPLE_PAGE_META = {
 
 const PAGE_META = {
   '/': { icon: 'home', subtitle: 'Ta journée, ta progression, tes prochaines actions.' },
+  '/briefing': { icon: 'sunrise', subtitle: 'Le point court du jour : ce qui est fixe, ce qui change, ce qui bloque, et quoi faire d’abord.' },
   '/projects': { icon: 'projects', subtitle: 'Cadre, avance, termine. Chaque projet a sa progression.' },
   '/projects/:id': { icon: 'project', subtitle: 'Fiche projet complète.' },
   '/tasks': { icon: 'tasks', subtitle: 'Capture, priorise, planifie, termine.' },
@@ -262,6 +266,7 @@ export function applyTheme() {
   root.style.setProperty('--accent', s.profile.accent || '#9b7cff');
   root.style.setProperty('--accent-contrast', contrastTextOn(s.profile.accent || '#9b7cff'));
   root.classList.toggle('reduce-motion', !!s.settings.reduceMotion);
+  root.classList.toggle('glass-effects', !!s.settings.glassEffects);
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.setAttribute('content', root.dataset.theme === 'light' ? '#f5f5f7' : '#000000');
   updateThemeToggle();
@@ -276,6 +281,7 @@ function registerAtlasCommands() {
   registerCommands([
     { id: 'guided-start', label: 'Parcours guidé pas à pas', hint: 'Commencer', icon: 'check-circle', keywords: 'guide aide commencer premiere action clarifier', run: openGuidedStart },
     { id: 'daily-ritual', label: 'Rituel du jour', hint: 'Intention + revue', icon: 'calendar', keywords: 'daily sunsama matin soir shutdown review intention resultat prochaine action', run: openDailyRitual },
+    { id: 'briefing', label: 'Briefing du jour', hint: 'Aujourd’hui', icon: 'sunrise', keywords: 'briefing resume matin soir digest aujourdhui point', run: () => navigate('/briefing') },
     { id: 'onboarding', label: 'Premiers pas', hint: 'Prise en main', icon: 'help', keywords: 'onboarding guide tutoriel commencer debutant', run: () => openOnboarding() },
     { id: 'toggle-mode', label: 'Changer de mode (simple / avancé)', hint: 'Interface', icon: 'settings', keywords: 'simple advanced avance basculer mode', run: () => { setSettings({ simpleMode: getState().settings.simpleMode === false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); } },
     { id: 'add-task', label: 'Nouvelle tâche', hint: 'Capture', icon: 'tasks', keywords: 'ajouter task tache', run: () => openQuickAdd('task') },

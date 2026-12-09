@@ -1,8 +1,9 @@
 // reminders.js — rappels persistants + notifications in-app + notifications navigateur + récurrence
 import { escapeHtml, uid, nowIso, todayStr, addDays, formatDateShortFr, formatTimeFr, formatISODate, pad, clamp } from './core.js';
-import { getState, mutate, pushActivity, isScheduled, isHabitDone } from './store.js';
+import { getState, mutate, pushActivity } from './store.js';
 import { openModal, field, input, select, textarea, toast, formData, confirmDialog } from './components.js';
 import { navigate } from './router.js';
+import { buildBriefing, briefingSummary } from './briefing.js';
 
 export const REMINDER_REPEATS = [
   { value: 'none', label: 'Une seule fois' },
@@ -70,6 +71,7 @@ export function reminderTargetPath(r) {
   if (type === 'note' && id) return `/notes/${id}`;
   if (type === 'journal') { const j = s.journal.find((x) => x.id === id); return `/journal/${j?.date || todayStr()}`; }
   if (type === 'event') { const e = s.events.find((x) => x.id === id); return `/calendar?day=${e?.date || todayStr()}`; }
+  if (type === 'briefing') return '/briefing';
   return '/reminders';
 }
 export function remindersForTarget(targetType, targetId) { return (getState().reminders || []).filter((r) => r.targetType === targetType && r.targetId === targetId); }
@@ -168,23 +170,6 @@ export function checkReminders() {
   checkDailyDigest();
 }
 
-function digestContent(s) {
-  const today = todayStr(); const lines = [];
-  const overdue = s.tasks.filter((t) => t.status !== 'done' && t.dueDate && t.dueDate < today);
-  const dueToday = s.tasks.filter((t) => t.status !== 'done' && (t.dueDate === today || t.scheduledDate === today));
-  const events = s.events.filter((e) => e.date === today);
-  const projects = s.projects.filter((p) => p.dueDate === today || (p.dueDate && p.dueDate < today && p.status !== 'done' && p.status !== 'archived'));
-  const habits = s.habits.filter((h) => !h.archived && isScheduled(h, today) && !isHabitDone(h, today));
-  const goals = s.goals.filter((g) => g.deadline === today || (g.deadline && g.deadline < today && g.status !== 'done'));
-  if (dueToday.length) lines.push(`✅ ${dueToday.length} tâche(s) prévue(s) aujourd’hui`);
-  if (overdue.length) lines.push(`⚠️ ${overdue.length} tâche(s) en retard`);
-  if (events.length) lines.push(`📅 ${events.length} événement(s)`);
-  if (projects.length) lines.push(`📁 ${projects.length} projet(s) à surveiller`);
-  if (habits.length) lines.push(`🔁 ${habits.length} habitude(s) à revoir`);
-  if (goals.length) lines.push(`🎯 ${goals.length} objectif(s) à surveiller`);
-  return lines.length ? lines.join('\n') : 'Rien d’urgent. Bonne journée !';
-}
-
 export function checkDailyDigest() {
   const s0 = getState(); if (!s0.settings.remindersEnabled || !s0.settings.dailyDigest) return;
   const today = todayStr(); if (s0.settings.lastDigestDate === today) return;
@@ -193,12 +178,12 @@ export function checkDailyDigest() {
 
   let notification = null;
   mutate((s) => {
-    const message = digestContent(s);
-    notification = pushNotification(s, { reminderId: 'daily-digest', title: 'Briefing du jour', message, kind: 'digest', targetType: 'custom', targetId: '', url: '/' });
+    const message = briefingSummary(buildBriefing(s, now));
+    notification = pushNotification(s, { reminderId: `daily-briefing-${today}`, title: 'Briefing du jour', message, kind: 'briefing', targetType: 'briefing', targetId: today, url: '/briefing' });
     pushActivity(s, 'reminder', 'Briefing quotidien', {});
     s.settings.lastDigestDate = today;
   });
-  if (notification) { playReminderSound(); showBrowserNotification({ title: 'Briefing du jour', message: notification.message, targetType: 'custom', targetId: '', id: 'daily-digest' }).catch(() => {}); }
+  if (notification) { playReminderSound(); showBrowserNotification({ title: 'Briefing du jour', message: notification.message, targetType: 'briefing', targetId: today, id: notification.reminderId }).catch(() => {}); }
 }
 
 export function playReminderSound() {

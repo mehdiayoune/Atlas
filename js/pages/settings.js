@@ -73,6 +73,7 @@ export function renderSettings() {
       </div>
       <div class="chip-row">${ACCENTS.map((a) => `<button class="color-swatch ${a.value === accent ? 'active' : ''}" data-action="set-accent" data-color="${a.value}" style="background:${a.value}" title="${a.name}" aria-label="${a.name}"></button>`).join('')}</div>
       <label class="checkbox-field" style="margin-top:12px"><input type="checkbox" id="reduce-motion" ${settings.reduceMotion ? 'checked' : ''}> Réduire les animations</label>
+      <label class="checkbox-field" style="margin-top:8px"><input type="checkbox" id="glass-effects" ${settings.glassEffects ? 'checked' : ''}> Effets de verre <span class="muted small">(peut ralentir le défilement)</span></label>
     </section>
 
     <section class="card reminder-settings" id="settings-reminders" style="margin-top:16px">
@@ -88,6 +89,8 @@ export function renderSettings() {
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
       <label class="checkbox-field"><input type="checkbox" id="daily-digest" ${settings.dailyDigest ? 'checked' : ''}> Briefing quotidien</label>
       <label class="field"><span class="field-label">Heure du briefing</span><input class="input" type="time" id="daily-digest-time" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"></label>
+      <div class="settings-actions"><a class="btn btn-ghost btn-sm" href="#/briefing">Ouvrir le briefing</a></div>
+      <p class="muted small">À l’heure choisie, Atlas crée une notification et un briefing prêt à lire. Si Atlas est fermé, il apparaît à la prochaine ouverture (pas de push serveur).</p>
       <p class="muted small">Les notifications exactes au navigateur fermé nécessitent un backend + push. Sans serveur, Atlas rattrape les rappels à la réouverture.</p>
     </section>
 
@@ -149,6 +152,7 @@ export function mountSettings(root) {
   root.querySelector('#theme-select')?.addEventListener('change', (e) => { setProfile({ theme: e.target.value }); applyTheme(); });
   root.querySelector('#accent-color')?.addEventListener('input', (e) => { setProfile({ accent: e.target.value }); applyTheme(); });
   root.querySelector('#reduce-motion')?.addEventListener('change', (e) => setSettings({ reduceMotion: e.target.checked }));
+  root.querySelector('#glass-effects')?.addEventListener('change', (e) => setSettings({ glassEffects: e.target.checked }));
 
   // Rappels
   root.querySelector('#reminders-enabled')?.addEventListener('change', (e) => setSettings({ remindersEnabled: e.target.checked }));

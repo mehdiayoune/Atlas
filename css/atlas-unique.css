@@ -66,8 +66,10 @@
 body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 body::before { display: none; }
 
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* Le texte des liens garde le contraste du texte ; l’accent vit dans le soulignement. */
+a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent); text-underline-offset: 2px; }
+a:hover { color: var(--accent); }
+a.btn, a.nav-item, a.brand, a.card, a.chip, a.project-mini, a.search-result, a.upcoming-item, a.habit-card-link, a.mobile-nav-item, a.task-title, a.mobile-add, a.quiet-link { text-decoration: none; }
 a.btn:hover, a.nav-item:hover, a.project-mini:hover, a.search-result:hover, a.upcoming-item:hover, a.habit-card-link:hover { text-decoration: none; }
 
 h1, h2, h3, h4 { font-family: var(--font); letter-spacing: -.022em; font-weight: 650; line-height: 1.12; }
@@ -104,10 +106,29 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .sidebar-brand { padding: 4px 8px 12px; margin-bottom: 2px; border-bottom: 1px solid var(--border); }
 .brand { font-family: var(--font); font-size: 1.16rem; letter-spacing: -.03em; font-weight: 700; gap: 9px; }
 .brand-logo {
-  width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-contrast, #fff);
-  box-shadow: none; font-family: var(--font); font-size: .9rem; font-weight: 700;
+  width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast, #fff);
+  box-shadow: none; font-family: var(--font); font-size: .9rem; font-weight: 700; overflow: hidden;
 }
 .brand-name { letter-spacing: -.03em; }
+.brand-mark { display: block; overflow: visible; }
+.brand-ring { fill: none; stroke: currentColor; stroke-opacity: .42; stroke-width: 1.1; stroke-dasharray: 2.5 3; }
+.brand-tick { fill: none; stroke: currentColor; stroke-opacity: .55; stroke-width: 1.1; stroke-linecap: round; }
+.brand-needle { transform-origin: 16px 16px; transform-box: view-box; animation: brand-sway 9s cubic-bezier(.37, 0, .63, 1) infinite; }
+.needle-main { fill: currentColor; }
+.needle-tail { fill: currentColor; opacity: .35; }
+.brand-hub { fill: currentColor; }
+.brand:hover .brand-needle { animation-duration: 2.6s; }
+@keyframes brand-sway {
+  0%, 100% { transform: rotate(-16deg); }
+  22% { transform: rotate(11deg); }
+  45% { transform: rotate(-6deg); }
+  68% { transform: rotate(14deg); }
+  86% { transform: rotate(-2deg); }
+}
+
+/* La croix de la sidebar ne sert qu’en tiroir mobile ; elle était visible sur desktop à cause de .icon-btn. */
+.sidebar .sidebar-close { display: none; }
+@media (max-width: 900px) { .sidebar .sidebar-close { display: grid; } }
 
 .quick-add-btn {
   display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; padding: 9px 12px;
@@ -123,7 +144,10 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .nav-item:hover { background: var(--panel-2); color: var(--text); }
 .nav-item.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 .nav-item.active::before { display: none; }
-.nav-icon { width: 20px; }
+.nav-icon { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); flex-shrink: 0; }
+.nav-icon .icon { width: 17px; height: 17px; }
+.nav-item.active .nav-icon { background: var(--accent-soft); color: var(--accent); }
+.nav-item:hover .nav-icon { color: var(--text); }
 
 .sidebar-footer { border-top: 1px solid var(--border); padding-top: 8px; }
 .user-chip { border-radius: 10px; padding: 7px; }
@@ -385,6 +409,35 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .blockers-list li { display: flex; flex-direction: column; }
 .chip-blocked { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 
+/* briefing du jour */
+.briefing-page { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.briefing-head h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); letter-spacing: -.04em; margin: 4px 0 8px; }
+.briefing-date { color: var(--muted); font-size: .8rem; font-weight: 600; margin: 0; text-transform: capitalize; }
+.briefing-next { border-left: 3px solid var(--accent); }
+.briefing-label { color: var(--muted); font-size: .74rem; font-weight: 650; margin: 0 0 4px; }
+.briefing-next h3 { font-size: 1.3rem; margin-bottom: 10px; }
+.briefing-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.briefing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.briefing-grid .card h3 { font-size: 1rem; margin-bottom: 10px; }
+.briefing-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.briefing-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: .86rem; min-width: 0; }
+.briefing-list li:last-child { border-bottom: none; }
+.briefing-list a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.briefing-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .76rem; min-width: 44px; flex-shrink: 0; }
+.briefing-habits li { border-bottom: none; padding: 0; }
+.briefing-habit { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 9px; background: var(--panel-2); text-align: left; }
+.briefing-habit.done { color: var(--muted); }
+.briefing-habit .muted { margin-left: auto; }
+.briefing-journal { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.briefing-journal h3 { margin-bottom: 3px; }
+.briefing-journal p { margin: 0; }
+.briefing-shutdown { border-left: 3px solid var(--accent-2); }
+.briefing-footer { padding: 4px 0 8px; }
+.briefing-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); }
+.briefing-strip-copy { display: flex; flex-direction: column; min-width: 0; }
+.briefing-strip-copy strong { font-size: .84rem; }
+.briefing-strip-copy span { color: var(--muted); font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* notes : calme, lisible, éditorial */
 .note-title-input { font-size: 1.5rem; font-weight: 700; border: none; background: transparent; margin-bottom: 4px; letter-spacing: -.025em; }
 .note-title-input:focus { box-shadow: none; }
@@ -436,8 +489,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 /* réglages */
 .settings-index {
   display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; position: sticky; top: calc(var(--topbar-h, 56px) + 8px); z-index: 12;
-  padding: 7px; border-radius: 12px; background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); border: 1px solid var(--border);
+  padding: 7px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border);
 }
 .settings-index .chip { cursor: pointer; background: transparent; }
 .settings-index .chip:hover { background: var(--panel-2); color: var(--text); }
@@ -509,11 +561,15 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
   .kanban { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }
 @media (max-width: 900px) {
+  .briefing-grid { grid-template-columns: 1fr; }
   .simple-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); }
   .simple-start-grid { grid-template-columns: 1fr; }
   .simple-projects-grid { grid-template-columns: 1fr; }
   .note-links-grid { grid-template-columns: 1fr; }
   .content { padding-top: 16px; }
+}
+@media (max-width: 700px) {
+  .briefing-topbar-btn { display: none; } /* le briefing reste dans le menu latéral */
 }
 @media (max-width: 520px) {
   .content { padding: 14px 10px 90px; }
@@ -574,9 +630,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 #app {
   background:
     radial-gradient(1100px 520px at 50% -12%, var(--ambient), transparent 68%),
-    radial-gradient(760px 420px at 110% 4%, color-mix(in srgb, var(--accent-2) 8%, transparent), transparent 65%),
     var(--bg);
-  background-attachment: fixed;
 }
 
 /* la coquille devient une pile de panneaux flottants */
@@ -586,9 +640,9 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
   height: calc(100dvh - 24px);
   border-radius: 26px;
   border: 1px solid var(--glass-border);
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
+  background: var(--bg-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--glass-inset), var(--glass-shadow);
 }
 .topbar {
@@ -596,10 +650,21 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
   height: 58px;
   border-radius: 20px;
   border: 1px solid var(--glass-border);
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: var(--glass-inset), 0 14px 34px rgba(20, 28, 38, .12);
+}
+/* Le verre est une option : joli, mais le flou derrière du contenu qui défile coûte cher. */
+.glass-effects .sidebar {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.glass-effects .topbar {
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
 }
 [data-theme='dark'] .topbar { box-shadow: var(--glass-inset), 0 16px 40px rgba(0, 0, 0, .4); }
 .content { padding-top: 22px; }
@@ -609,9 +674,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .card {
   border-radius: 26px;
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
-  backdrop-filter: blur(20px) saturate(150%);
+  background: var(--panel); /* opaque : le scroll reste fluide, la profondeur vient de l’ombre et du reflet */
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 14px 38px rgba(20, 28, 38, .09);
   transition: border-color .2s var(--ease), box-shadow .2s var(--ease), transform .2s var(--ease);
 }
@@ -623,7 +686,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .btn:active { transform: scale(.96); }
 .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .38), 0 8px 20px color-mix(in srgb, var(--accent) 28%, transparent); }
 .btn-primary::after { content: ''; position: absolute; inset: 0 0 50%; background: linear-gradient(180deg, rgba(255, 255, 255, .22), transparent); pointer-events: none; }
-.btn-ghost { background: color-mix(in srgb, var(--panel) 55%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.btn-ghost { background: transparent; }
 .icon-btn { transition: background .16s var(--ease), transform .16s var(--ease-spring); }
 .icon-btn:active { transform: scale(.92); }
 
@@ -636,7 +699,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .day-hero::before {
   content: ''; position: absolute; top: -45%; right: -12%; width: 560px; height: 560px; border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent), transparent 66%);
-  filter: blur(12px); pointer-events: none;
+  filter: blur(8px); pointer-events: none;
 }
 [data-theme='dark'] .day-hero::before { opacity: .8; }
 .day-hero > * { position: relative; z-index: 1; }
@@ -644,33 +707,37 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 /* boussole : verre + halo minimal */
 .compass-dial { filter: drop-shadow(0 8px 22px color-mix(in srgb, var(--accent) 16%, transparent)); }
-.day-facts { background: color-mix(in srgb, var(--panel-2) 70%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--border); }
+.day-facts { background: var(--panel-2); border: 1px solid var(--border); }
 .day-facts div { border-bottom-color: var(--border); }
 
 /* priorités : la liste groupée devient un panneau de verre */
-.simple-priorities .task-list { background: color-mix(in srgb, var(--panel) 86%, transparent); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 14px 38px rgba(20,28,38,.09); border-radius: 22px; }
+.simple-priorities .task-list { background: var(--panel); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 14px 38px rgba(20,28,38,.09); border-radius: 22px; }
 [data-theme='dark'] .simple-priorities .task-list { box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 18px 46px rgba(0,0,0,.38); }
 .simple-priorities .task-card { transition: background .16s var(--ease); }
 .simple-priorities .task-check { transition: background .2s var(--ease-spring), transform .2s var(--ease-spring); }
 .simple-priorities .task-check:active { transform: scale(.9); }
 
 /* segmented controls : verre */
-.view-toggle { background: color-mix(in srgb, var(--panel-2) 75%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-color: var(--border); }
+.view-toggle { background: var(--panel-2); border-color: var(--border); }
 .view-toggle button.active { background: var(--glass-strong); box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 2px 6px rgba(0,0,0,.12); }
 
 /* modales / palette : feuilles de verre */
-.modal-overlay { background: rgba(10, 14, 22, .28); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
-.modal { background: color-mix(in srgb, var(--panel) 90%, transparent); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%); border: 1px solid var(--glass-border); box-shadow: var(--glass-inset), var(--glass-shadow); border-radius: 30px; }
-.palette { background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%); border: 1px solid var(--glass-border); box-shadow: var(--glass-inset), var(--glass-shadow); border-radius: 24px; }
-.toast { background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); box-shadow: var(--glass-inset), 0 14px 34px rgba(20,28,38,.14); }
+.modal-overlay { background: rgba(10, 14, 22, .34); }
+.modal { background: var(--panel); border: 1px solid var(--glass-border); box-shadow: var(--glass-inset), var(--glass-shadow); border-radius: 30px; }
+.palette { background: var(--panel); border: 1px solid var(--glass-border); box-shadow: var(--glass-inset), var(--glass-shadow); border-radius: 24px; }
+.toast { background: var(--panel); box-shadow: var(--glass-inset), 0 14px 34px rgba(20,28,38,.14); }
 
 /* navigation mobile : dock flottant en verre */
 @media (max-width: 900px), (pointer: coarse) {
   .mobile-bottom-nav {
     left: 10px !important; right: 10px !important; bottom: 10px !important; width: auto !important; max-width: none !important;
     border-radius: 22px; border: 1px solid var(--glass-border) !important; height: 60px;
-    background: var(--glass) !important; -webkit-backdrop-filter: blur(30px) saturate(180%) !important; backdrop-filter: blur(30px) saturate(180%) !important;
+    background: var(--bg-2) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
     box-shadow: var(--glass-inset), 0 18px 40px rgba(20, 28, 38, .18);
+  }
+  .glass-effects .mobile-bottom-nav {
+    background: var(--glass-strong) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(140%) !important; backdrop-filter: blur(16px) saturate(140%) !important;
   }
   .content { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 }

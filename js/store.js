@@ -16,6 +16,7 @@ export function defaultState() {
     },
     settings: {
       reduceMotion: false,
+      glassEffects: false, // le verre flouté est joli mais coûteux au scroll ; désactivé par défaut
       sidebarCollapsed: false,
       simpleMode: true, // expérience simplifiée par défaut ; Mode avancé débloque tout
       onboarded: false, // la prise en main ne se montre qu’une fois, et reste relançable

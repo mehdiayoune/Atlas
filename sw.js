@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v46';
+const CACHE = 'atlas-shell-v59';
 const SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const SHELL = [
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png',
   // core
   './js/main.js',
@@ -20,6 +21,7 @@ const SHELL = [
   './js/components.js',
   './js/charts.js',
   './js/icons.js',
+  './js/svgIcons.js',
   './js/ics.js',
   './js/layout.js',
   './js/router.js',
@@ -116,7 +118,7 @@ self.addEventListener('fetch', (event) => {
     if (cached) return cached;
     try {
       const response = await fetch(req);
-      if (response.ok && (req.destination === 'script' || req.destination === 'style' || req.destination === 'image' || req.destination === 'font' || req.destination === 'manifest' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css'))) {
+      if (response.ok && !url.pathname.endsWith('/js/tests.js') && (req.destination === 'script' || req.destination === 'style' || req.destination === 'image' || req.destination === 'font' || req.destination === 'manifest' || url.pathname.endsWith('.js') || url.pathname.endsWith('.css'))) {
         const cache = await caches.open(CACHE); cache.put(req, response.clone());
       }
       return response;

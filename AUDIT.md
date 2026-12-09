@@ -228,3 +228,6 @@ Corrigé et vérifié :
 - Projets et rituel : pleine largeur, structure responsive.
 - Import d’emplois du temps ICS par lien, fichier ou texte, avec aperçu, déduplication, source actualisable et retrait.
 - Bandeau de mise à jour PWA, `skipWaiting`, installation guidée, `aria-current`, validation d’import, documentation complète.
+- Optimisation du rendu : un rendu dont le HTML est identique au précédent ne reconstruit plus le DOM (focus, scroll et sélection conservés ; aucune animation rejouée). Vérifié : 3 `renderCurrent()` redondants → 0 remplacement, et le contenu est bien rendu après une reconstruction de coquille.
+- Recherche : un seul scan des données au lieu de deux (résultats + compteurs).
+- Calendrier : index par date construit une fois par rendu au lieu de refiltrer toutes les données pour chaque case.

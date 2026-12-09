@@ -13,6 +13,7 @@ import { barChart, heatmapHTML } from '../charts.js';
 import { navigate } from '../router.js';
 import { loadSampleData } from '../seed.js';
 import { parseQuickTask } from '../quickParse.js';
+import { renderBriefingStrip } from '../briefing.js';
 
 function renderCapturePreview(raw, projects = getState().projects) {
   const value = String(raw || ''); if (!value.trim()) return `<span class="muted small">Pendant la saisie, Atlas montre ici ce qu’il a compris. Rien n’est ajouté avant ton clic.</span>`;
@@ -297,6 +298,7 @@ function renderSimpleDashboard(s) {
           </details>
         </form>
         ${renderSimpleNextStep({ fresh, overdue, top3, remaining })}
+        ${renderBriefingStrip(s)}
         <details class="simple-more-options">
           <summary>Autre chose à ajouter <span>projet, rappel ou journal</span></summary>
           <div class="simple-start-grid" aria-label="Autres points d’entrée">
@@ -497,6 +499,8 @@ export function renderDashboard() {
         <span class="hero-side-label">Habitudes du jour</span>
       </div>
     </section>
+
+    ${renderBriefingStrip(s)}
 
     <div class="stat-grid">
       ${statCard('Tâches terminées aujourd’hui', doneToday.length, `${createdToday.length} créée${createdToday.length > 1 ? 's' : ''}`, 'check-circle', 'var(--success)')}
