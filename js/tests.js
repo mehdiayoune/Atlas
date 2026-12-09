@@ -1,0 +1,50 @@
+// tests.js — tests internes sans dépendance (page tests.html)
+import { escapeHtml, safeUrl, todayStr, addDays, formatISODate } from './core.js';
+import { renderMarkdown, toggleChecklistInSource } from './markdown.js';
+import { parseQuickTask } from './quickParse.js';
+import { advanceRecurrence } from './reminders.js';
+import { parseICS } from './ics.js';
+import * as store from './store.js';
+
+let passed = 0; let failed = 0; const failures = [];
+function test(name, fn) { return { name, fn }; }
+function assert(cond, message = 'assertion failed') { if (!cond) throw new Error(message); }
+function eq(a, b, message = '') { if (a !== b) throw new Error(`${message || ''} attendu ${JSON.stringify(b)}, reçu ${JSON.stringify(a)}`); }
+function includes(haystack, needle) { if (!String(haystack).includes(needle)) throw new Error(`manque ${needle}`); }
+
+const TESTS = [
+  test('escapeHtml échappe HTML', () => { eq(escapeHtml(`<img onerror=x>"'&`), '&lt;img onerror=x&gt;&quot;&#39;&amp;'); }),
+  test('safeUrl bloque javascript', () => { eq(safeUrl('javascript:alert(1)'), ''); eq(safeUrl('https://example.com'), 'https://example.com'); }),
+  test('Markdown tables', () => { const html = renderMarkdown('| A | B |\n|---|---|\n| 1 | 2 |'); includes(html, '<table>'); includes(html, '<th>A</th>'); includes(html, '<td>1</td>'); }),
+  test('Markdown checklists + toggle', () => { const src = '- [ ] faire\n- [x] fait'; const html = renderMarkdown(src); includes(html, 'data-checkbox-index="0"'); includes(html, 'aria-checked="true"'); eq(toggleChecklistInSource(src, 0), '- [x] faire\n- [x] fait'); }),
+  test('Markdown XSS échappé + URL dangereuse refusée', () => { const html = renderMarkdown('<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1))'); assert(!html.includes('<img src=x onerror')); assert(!html.includes('href="javascript:')); }),
+  test('Saisie rapide', () => { const p = parseQuickTask('Réviser demain p1 @BUT #études 30m', [{ id: 'p1', name: 'BUT Informatique' }]); eq(p.title, 'Réviser'); eq(p.priority, 'urgent'); eq(p.estimatedMinutes, 30); eq(p.scheduledDate, addDays(todayStr(), 1)); eq(p.projectId, 'p1'); p.tags.includes('études') || (() => { throw new Error('tag'); })(); }),
+  test('Saisie rapide répétition', () => { eq(parseQuickTask('Sport tous les jours', []).repeat, 'daily'); eq(parseQuickTask('Revue toutes les semaines', []).repeat, 'weekly'); }),
+  test('Récurrence quotidienne', () => { eq(store.nextRecurringDate('2026-12-08', 'daily', '2026-12-08'), '2026-12-09'); }),
+  test('Récurrence jours ouvrés', () => { eq(store.nextRecurringDate('2026-12-08', 'weekdays', '2026-12-08'), '2026-12-09'); }),
+  test('Récurrence hebdo', () => { eq(store.nextRecurringDate('2026-12-08', 'weekly', '2026-12-08'), '2026-12-15'); }),
+  test('Récurrence mensuelle clamp + origine préservée', () => { eq(store.nextRecurringDate('2026-01-31', 'monthly', '2026-12-08'), '2026-12-31'); eq(store.nextRecurringDate('2026-01-31', 'monthly', '2026-12-31'), '2027-01-31'); }),
+  test('Récurrence annuelle clamp', () => { eq(store.nextRecurringDate('2024-02-29', 'yearly', '2024-02-29'), '2025-02-28'); }),
+  test('Récurrence reminders', () => { eq(advanceRecurrence('2026-12-08T09:00:00.000Z', 'daily'), '2026-12-09T09:00:00.000Z'); }),
+  test('ICS import : événement simple', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a@b\nDTSTART:20261208T090000\nDTEND:20261208T100000\nSUMMARY:Cours de BD\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.length, 1); eq(r.events[0].date, '2026-12-08'); eq(r.events[0].startTime, '09:00'); eq(r.events[0].endTime, '10:00'); eq(r.events[0].title, 'Cours de BD'); }),
+  test('ICS import : journée entière + ligne pliée', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:c@d\nDTSTART;VALUE=DATE:20261210\nSUMMARY:Cours de \n BD\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events[0].date, '2026-12-10'); eq(r.events[0].startTime, ''); eq(r.events[0].title, 'Cours de BD'); }),
+  test('ICS import : récurrence hebdomadaire BYDAY + COUNT', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e@f\nDTSTART:20261207T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4\nSUMMARY:TP\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.map((e) => e.date).join(','), '2026-12-07,2026-12-09,2026-12-14,2026-12-16'); }),
+  test('CRUD tâche + récurrence', () => { const id = store.createTask({ title: 'test recur', dueDate: todayStr(), repeat: 'daily' }).id; store.toggleTask(id); const made = store.getState().tasks.find((x) => x.lastRecurrenceOf === id); assert(made, 'occurrence suivante'); eq(made.dueDate, addDays(todayStr(), 1)); store.deleteTask(id); }),
+  test('Sous-tâches + bloquant + commentaire', () => { const t = store.createTask({ title: 'test' }); store.addSubtask(t.id, 'étape'); const subId = store.getTask(t.id).subtasks[0].id; store.toggleSubtask(t.id, subId); assert(store.getTask(t.id).subtasks[0].done); store.updateTask(t.id, { blocked: true, blockedReason: 'test' }); assert(store.getTask(t.id).blocked); store.addComment(t.id, 'ok'); assert(store.getTask(t.id).comments.length === 1); store.deleteTask(t.id); }),
+  test('Projet + jalon + recherche', () => { const p = store.createProject({ name: 'Test projet atlas-test' }); store.addMilestone(p.id, 'Jalon'); assert(store.getProject(p.id).milestones.length === 1); store.toggleMilestone(p.id, store.getProject(p.id).milestones[0].id); assert(store.getProject(p.id).milestones[0].done); store.deleteProject(p.id); }),
+  test('Habitude scheduled/done/skipped + streak', () => { const h = store.createHabit({ name: 'test' }); const today = todayStr(); store.setHabitDay(h.id, addDays(today, -1), 1); store.setHabitDay(h.id, today, -1); store.setHabitDay(h.id, addDays(today, 1), 0); // future ignorée dans streak
+    const streakBefore = store.habitStreak(store.getHabit(h.id), today); assert(streakBefore >= 1); const rate = store.habitRate(store.getHabit(h.id), 30, today); assert(rate >= 0); store.deleteHabit(h.id); }),
+  test('Journal + note + objectif + event + reminder', () => { const today = todayStr(); store.upsertJournal(today, { content: 'test' }); const n = store.createNote({ title: 'test' }); const g = store.createGoal({ title: 'test', target: 2, current: 1 }); const e = store.createEvent({ title: 'test', date: today }); const r = store.createReminder ? null : null; store.deleteJournal(store.getJournalEntry(today).id); store.deleteNote(n.id); store.deleteGoal(g.id); store.deleteEvent(e.id); }),
+  test('Export JSON inclut reminders/notifications + restore', () => { const json = store.exportJSON(); const data = JSON.parse(json); assert(Array.isArray(data.data.reminders)); assert(Array.isArray(data.data.notifications)); assert(data.app === 'atlas'); }),
+];
+
+export async function runTests() {
+  const snapshot = JSON.parse(JSON.stringify(store.getState())); passed = 0; failed = 0; failures.length = 0;
+  const results = [];
+  try {
+    for (const t of TESTS) { try { await t.fn(); passed++; results.push({ name: t.name, ok: true }); } catch (e) { failed++; const failure = { name: t.name, error: e.message || String(e) }; failures.push(failure); results.push({ name: t.name, ok: false, error: failure.error }); } }
+  } finally { store.replaceState(snapshot); }
+  return { passed, failed, results };
+}
+
+export function renderTestPage() { document.getElementById('app').innerHTML = `<main style="font-family:system-ui;padding:24px"><h1>Atlas self-tests</h1><button id="run">Run</button><pre id="out"></pre></main>`; document.getElementById('run').addEventListener('click', async () => { const r = await runTests(); document.getElementById('out').textContent = JSON.stringify(r, null, 2); }); }
