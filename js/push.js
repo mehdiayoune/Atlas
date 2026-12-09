@@ -81,7 +81,14 @@ export async function disablePushNotifications() {
   try { await api('disable', { method: 'POST' }); } catch { /* le serveur peut être absent */ }
 }
 
-export async function testPushNotification() { return api('test', { method: 'POST' }); }
+export async function testPushNotification() {
+  try { return await api('test', { method: 'POST' }); }
+  catch (error) {
+    if (!String(error.message).includes('non reconnu')) throw error;
+    await syncDevice(); // l’appareil n’est plus connu du serveur : on le réenregistre
+    return api('test', { method: 'POST' });
+  }
+}
 
 export function schedulePushSync() {
   if (!deviceIdentity().enabled) return;

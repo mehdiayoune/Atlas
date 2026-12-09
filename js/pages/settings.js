@@ -187,7 +187,7 @@ export function mountSettings(root) {
     if (action === 'install-guide') { openInstallGuide(); return; }
     if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
     if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }
-    if (action === 'test-push') { try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
+    if (action === 'test-push') { if (pushStatus().level !== 'on') { toast('Active d’abord les notifications sur cet appareil.', 'warning'); return; } try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
     if (action === 'install-pwa') {
       if (!canInstall()) { toast(installHint(), 'info', 6000); return; }
       const choice = await promptInstall();

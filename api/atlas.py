@@ -115,18 +115,23 @@ def save_device(device: dict) -> None:
 
 
 # ---------- auth appareil ----------
-def authenticate(handler):
+def authenticate(handler, create: bool = False):
     header = handler.headers.get('Authorization', '')
     if not header.startswith('Bearer '):
         return None
     token = header[7:].strip()
     device_id, _, secret = token.partition('.')
-    if not device_id or not secret or len(secret) < 16:
-        return None
-    device = load_device(device_id)
-    if not device:
+    if not device_id.startswith('dev_') or len(device_id) > 80 or not secret or len(secret) < 32:
         return None
     digest = hashlib.sha256(secret.encode()).hexdigest()
+    device = load_device(device_id)
+    if not device:
+        if not create:
+            return None
+        # Première synchro : l’appareil s’enregistre lui-même en prouvant son secret.
+        device = {'id': device_id, 'secretHash': digest, 'createdAt': iso(now_utc()), 'reminders': [], 'sent': {}}
+        save_device(device)
+        return device
     if not hmac.compare_digest(digest, str(device.get('secretHash', ''))):
         return None
     return device
@@ -319,7 +324,7 @@ def parse_body(handler) -> dict:
 
 
 def do_sync(handler):
-    device = authenticate(handler)
+    device = authenticate(handler, create=True)
     if not device:
         return 401, {'error': 'Appareil non reconnu'}
     body = parse_body(handler)
