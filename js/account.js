@@ -100,6 +100,8 @@ function countsLine(state) {
 
 export function openAccountModal() {
   let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = ''; let pendingEmail = '';
+  let emailVerification = null; // null = on ne sait pas encore
+  api('config', { auth: false }).then((config) => { emailVerification = !!config.emailVerification; render(); }).catch(() => {});
 
   function render() {
     if (!panel) return;
@@ -117,6 +119,7 @@ export function openAccountModal() {
         <p class="muted small">Un compte garde une copie de ton carnet sur le serveur et te permet de le retrouver sur un autre appareil. Les données synchronisées quittent cet appareil et le serveur peut les lire.</p>
         <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" autocomplete="email" required></label>
         <label class="field"><span class="field-label">Mot de passe</span><input class="input" name="password" type="password" autocomplete="current-password" minlength="10" required><span class="field-hint">10 caractères minimum.</span></label>
+        ${emailVerification === false ? `<p class="muted small">L’envoi d’e-mail n’est pas configuré sur ce serveur : le compte sera créé directement, sans code de confirmation.</p>` : ''}
         <div class="guided-actions">
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Mot de passe oublié</button>
           <span class="guided-actions-spacer"></span>

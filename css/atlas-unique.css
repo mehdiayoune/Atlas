@@ -615,6 +615,10 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
     border-top: 1px solid var(--border);
   }
   .mobile-bottom-nav .mobile-nav-item, .mobile-bottom-nav .mobile-add { min-width: 0; max-width: 100%; overflow: hidden; }
+  /* Menu latéral ouvert : la barre du bas ne doit pas masquer le profil. */
+  #app.sidebar-open .mobile-bottom-nav { display: none !important; }
+  .sidebar { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  #app.sidebar-open .sidebar { z-index: 46; }
   .mobile-nav-item { color: var(--muted); border-radius: 10px; }
   .mobile-nav-item.active { color: var(--text); background: transparent; box-shadow: none; font-weight: 650; }
   .mobile-nav-item.active span { color: var(--accent); }
