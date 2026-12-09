@@ -57,7 +57,7 @@ export async function fetchRemote() { return api('state'); }
 export async function pushState() {
   const meta = syncMeta();
   const result = await api('sync-state', { method: 'POST', body: { state: getState(), baseRevision: meta.revision || 0 } });
-  setSyncMeta({ ...meta, revision: result.revision, lastSyncAt: new Date().toISOString() });
+  setSyncMeta({ ...meta, revision: result.revision, lastSyncAt: new Date().toISOString(), dirty: false });
   return result;
 }
 export async function applyRemote(remote) {
@@ -78,14 +78,39 @@ export async function syncNow() {
 
 export function scheduleAccountSync() {
   if (!getSession()?.token) return;
+  setSyncMeta({ ...syncMeta(), dirty: true });
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => { pushState().catch(() => {}); }, 30000);
 }
+
+// Récupère les changements d’un autre appareil sans écraser ce qui n’a pas encore été envoyé.
+export async function pullRemoteIfNewer() {
+  if (!getSession()?.token) return { skipped: true };
+  const remote = await fetchRemote();
+  const meta = syncMeta();
+  if (!remote.state || (remote.revision || 0) <= (meta.revision || 0)) return { upToDate: true };
+  if (meta.dirty) {
+    toast('Des changements existent sur ton compte et ici : ouvre Compte et synchronisation.', 'info', 6000);
+    return { needsChoice: true, revision: remote.revision };
+  }
+  await applyRemote(remote);
+  toast('Carnet mis à jour depuis ton compte', 'success');
+  return { pulled: true, revision: remote.revision };
+}
+
 export function wireAccountSync() {
   onChange(() => scheduleAccountSync());
+  let lastPull = 0;
+  const maybePull = () => {
+    if (!getSession()?.token || Date.now() - lastPull < 60000) return;
+    lastPull = Date.now();
+    pullRemoteIfNewer().catch(() => {});
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && getSession()?.token) pushState().catch(() => {});
+    if (document.visibilityState === 'hidden') { if (getSession()?.token) pushState().catch(() => {}); }
+    else maybePull();
   });
+  setTimeout(maybePull, 1500);
 }
 
 // ---------- interface ----------
@@ -135,7 +160,7 @@ export function openAccountModal() {
     return `
       <div class="account-box">
         <p class="account-email">${escapeHtml(session.email || '')}</p>
-        <p class="muted small">Dernière synchro : ${escapeHtml(at)} · révision ${Number(meta.revision) || 0}</p>
+        <p class="muted small">Dernière synchro : ${escapeHtml(at)} · version ${Number(meta.revision) || 0}</p>
         <div class="settings-actions">
           <button class="btn btn-primary btn-sm" type="button" data-account="sync">Synchroniser</button>
           <button class="btn btn-ghost btn-sm" type="button" data-account="push">Envoyer cet appareil</button>

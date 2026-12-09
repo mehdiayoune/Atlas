@@ -57,12 +57,12 @@ function renderDayPanel(date, s) {
 
     ${tasksDue.length ? `<h3 class="day-subtitle">Échéances</h3><div class="task-list">${tasksDue.map((t) => `
         <div class="task-line ${t.status === 'done' ? 'is-done' : ''}">
-          <button class="task-check ${t.status === 'done' ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}">${t.status === 'done' ? '✔' : ''}</button>
+          <button class="task-check ${t.status === 'done' ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}" aria-label="${t.status === 'done' ? 'Rouvrir' : 'Terminer'} « ${escapeHtml(t.title)} »">${t.status === 'done' ? '✔' : ''}</button>
           <a class="task-title" href="#/tasks/${t.id}">${escapeHtml(t.title)}</a>
         </div>`).join('')}</div>` : ''}
 
     ${tasksScheduled.length ? `<h3 class="day-subtitle">Planifiées</h3><div class="task-list">${tasksScheduled.map((t) => `
-        <div class="task-line ${t.status === 'done' ? 'is-done' : ''}"><button class="task-check ${t.status === 'done' ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}">${t.status === 'done' ? '✔' : ''}</button><a class="task-title" href="#/tasks/${t.id}">${escapeHtml(t.title)}</a></div>`).join('')}</div>` : ''}
+        <div class="task-line ${t.status === 'done' ? 'is-done' : ''}"><button class="task-check ${t.status === 'done' ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}" aria-label="${t.status === 'done' ? 'Rouvrir' : 'Terminer'} « ${escapeHtml(t.title)} »">${t.status === 'done' ? '✔' : ''}</button><a class="task-title" href="#/tasks/${t.id}">${escapeHtml(t.title)}</a></div>`).join('')}</div>` : ''}
 
     ${projectsDue.length ? `<h3 class="day-subtitle">Projets qui échéancent</h3>${projectsDue.map((p) => `<a class="chip chip-project" href="#/projects/${p.id}" style="--chip-color:${p.color}">${escapeHtml(p.emoji || '📁')} ${escapeHtml(p.name)}</a>`).join(' ')}` : ''}
 

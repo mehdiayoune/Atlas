@@ -1,5 +1,5 @@
 // tests.js — tests internes sans dépendance (page tests.html)
-import { escapeHtml, safeUrl, todayStr, addDays, formatISODate } from './core.js';
+import { escapeHtml, safeUrl, safeColor, todayStr, addDays, formatISODate } from './core.js';
 import { renderMarkdown, toggleChecklistInSource } from './markdown.js';
 import { parseQuickTask } from './quickParse.js';
 import { advanceRecurrence } from './reminders.js';
@@ -16,6 +16,18 @@ function includes(haystack, needle) { if (!String(haystack).includes(needle)) th
 const TESTS = [
   test('escapeHtml échappe HTML', () => { eq(escapeHtml(`<img onerror=x>"'&`), '&lt;img onerror=x&gt;&quot;&#39;&amp;'); }),
   test('safeUrl bloque javascript', () => { eq(safeUrl('javascript:alert(1)'), ''); eq(safeUrl('https://example.com'), 'https://example.com'); }),
+  test('safeColor bloque une sortie d’attribut', () => { eq(safeColor('red" onmouseover="alert(1)'), ''); eq(safeColor('#abc'), '#abc'); eq(safeColor('var(--accent)'), 'var(--accent)'); eq(safeColor('red', '#000'), '#000'); }),
+  test('Import : répare les types imbriqués et refuse une version future', () => {
+    store.importJSON(JSON.stringify({ app: 'atlas', data: { version: 1, tasks: [{ id: 't', title: 'x', subtasks: null, tags: null }], projects: [{ id: 'p', name: 'P', color: 'red" onmouseover="x', milestones: null }] } }));
+    const t = store.getState().tasks.find((x) => x.id === 't');
+    const p = store.getState().projects.find((x) => x.id === 'p');
+    assert(Array.isArray(t.subtasks) && Array.isArray(t.tags), 'tableaux réparés');
+    assert(Array.isArray(p.milestones), 'jalons réparés');
+    eq(p.color, '#9b7cff');
+    let refused = false;
+    try { store.importJSON(JSON.stringify({ app: 'atlas', data: { version: 999 } })); } catch { refused = true; }
+    assert(refused, 'version future refusée');
+  }),
   test('Markdown tables', () => { const html = renderMarkdown('| A | B |\n|---|---|\n| 1 | 2 |'); includes(html, '<table>'); includes(html, '<th>A</th>'); includes(html, '<td>1</td>'); }),
   test('Markdown checklists + toggle', () => { const src = '- [ ] faire\n- [x] fait'; const html = renderMarkdown(src); includes(html, 'data-checkbox-index="0"'); includes(html, 'aria-checked="true"'); eq(toggleChecklistInSource(src, 0), '- [x] faire\n- [x] fait'); }),
   test('Markdown XSS échappé + URL dangereuse refusée', () => { const html = renderMarkdown('<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1))'); assert(!html.includes('<img src=x onerror')); assert(!html.includes('href="javascript:')); }),
@@ -30,6 +42,7 @@ const TESTS = [
   test('ICS import : événement simple', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a@b\nDTSTART:20261208T090000\nDTEND:20261208T100000\nSUMMARY:Cours de BD\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.length, 1); eq(r.events[0].date, '2026-12-08'); eq(r.events[0].startTime, '09:00'); eq(r.events[0].endTime, '10:00'); eq(r.events[0].title, 'Cours de BD'); }),
   test('ICS import : journée entière + ligne pliée', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:c@d\nDTSTART;VALUE=DATE:20261210\nSUMMARY:Cours de \n BD\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events[0].date, '2026-12-10'); eq(r.events[0].startTime, ''); eq(r.events[0].title, 'Cours de BD'); }),
   test('ICS import : récurrence hebdomadaire BYDAY + COUNT', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e@f\nDTSTART:20261207T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4\nSUMMARY:TP\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.map((e) => e.date).join(','), '2026-12-07,2026-12-09,2026-12-14,2026-12-16'); }),
+  test('ICS import : TZID converti dans le fuseau local', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:tz@x\nDTSTART;TZID=America/New_York:20261209T080000\nSUMMARY:Cours\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); const e = r.events[0]; eq(new Date(`${e.date}T${e.startTime}:00`).toISOString(), new Date(Date.UTC(2026, 11, 9, 13, 0)).toISOString()); }),
   test('Briefing : structure stable et résumé', () => { const b = buildBriefing(store.getState(), new Date('2026-12-09T08:30:00')); eq(b.date, '2026-12-09'); eq(b.period, 'morning'); assert(Array.isArray(b.priorities)); assert(Array.isArray(b.habits)); assert(Array.isArray(b.schedule)); assert(b.headline.length > 0); assert(briefingSummary(b).length > 0); const evening = buildBriefing(store.getState(), new Date('2026-12-09T19:00:00')); eq(evening.period, 'evening'); }),
   test('CRUD tâche + récurrence', () => { const id = store.createTask({ title: 'test recur', dueDate: todayStr(), repeat: 'daily' }).id; store.toggleTask(id); const made = store.getState().tasks.find((x) => x.lastRecurrenceOf === id); assert(made, 'occurrence suivante'); eq(made.dueDate, addDays(todayStr(), 1)); store.deleteTask(id); }),
   test('Sous-tâches + bloquant + commentaire', () => { const t = store.createTask({ title: 'test' }); store.addSubtask(t.id, 'étape'); const subId = store.getTask(t.id).subtasks[0].id; store.toggleSubtask(t.id, subId); assert(store.getTask(t.id).subtasks[0].done); store.updateTask(t.id, { blocked: true, blockedReason: 'test' }); assert(store.getTask(t.id).blocked); store.addComment(t.id, 'ok'); assert(store.getTask(t.id).comments.length === 1); store.deleteTask(t.id); }),

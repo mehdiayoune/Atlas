@@ -67,6 +67,24 @@ function parsePropertyLine(line) {
   return { name: name.toUpperCase(), params, value };
 }
 
+function zonedToLocal(y, mo, d, hh, mm, ss, timeZone) {
+  try {
+    const target = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), Number(ss || 0));
+    let utc = target;
+    const formatter = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    for (let i = 0; i < 4; i++) {
+      const parts = Object.fromEntries(formatter.formatToParts(new Date(utc)).map((p) => [p.type, p.value]));
+      const wallAtUtc = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour) % 24, Number(parts.minute), Number(parts.second));
+      const diff = target - wallAtUtc;
+      utc += diff;
+      if (Math.abs(diff) < 1000) break;
+    }
+    const local = new Date(utc);
+    if (isNaN(local.getTime())) return null;
+    return { date: `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`, time: `${pad(local.getHours())}:${pad(local.getMinutes())}`, dateOnly: false };
+  } catch { return null; }
+}
+
 function parseICSDate(value, params = {}) {
   const v = String(value || '').trim();
   const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
@@ -80,7 +98,11 @@ function parseICSDate(value, params = {}) {
     if (isNaN(dt.getTime())) return null;
     return { date: `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`, time: `${pad(dt.getHours())}:${pad(dt.getMinutes())}`, dateOnly: false };
   }
-  // Heure locale / TZID : approximée en heure locale (pas de base de fuseaux embarquée)
+  if (params.TZID) {
+    const converted = zonedToLocal(y, mo, d, hh, mm, ss, params.TZID);
+    if (converted) return converted;
+  }
+  // Sans fuseau exploitable : heure locale telle quelle.
   return { date: `${y}-${mo}-${d}`, time: `${hh}:${mm}`, dateOnly: false };
 }
 

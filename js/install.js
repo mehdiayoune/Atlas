@@ -36,6 +36,6 @@ export function openInstallGuide() {
       <section><h4>Android (Chrome)</h4><ol><li>Ouvre le menu ⋮ en haut à droite.</li><li>Choisis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</li></ol></section>
       <section><h4>Ordinateur (Chrome / Edge)</h4><ol><li>Clique l’icône d’installation dans la barre d’adresse.</li><li>Ou menu du navigateur, puis « Installer Atlas ».</li></ol></section>
       <section><h4>Firefox</h4><p>Firefox propose rarement l’installation : garde Atlas en onglet épinglé, ou ouvre-le dans Chrome/Edge pour l’installer. Les notifications fonctionnent quand Atlas est ouvert.</p></section>
-      <p class="muted small">La PWA demande HTTPS (c’est le cas sur Vercel) ou localhost.</p>
+      <p class="muted small">L’installation demande HTTPS (c’est le cas sur Vercel) ou localhost.</p>
     </div>`, { title: 'Mettre Atlas sur l’écran d’accueil', className: 'modal-md' });
 }

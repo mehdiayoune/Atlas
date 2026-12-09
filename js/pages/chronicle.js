@@ -84,7 +84,7 @@ export function renderChronicle(params = {}, query = {}) {
   return `
   <div class="page">
     <div class="page-toolbar">
-      <div class="toolbar-left"><input class="input search-input" id="chronicle-search" type="search" placeholder="Rechercher dans la chronique…" value="${escapeHtml(query.q || '')}"></div>
+      <div class="toolbar-left"><input class="input search-input" id="chronicle-search" type="search" aria-label="Rechercher dans la chronique" placeholder="Rechercher dans la chronique…" value="${escapeHtml(query.q || '')}"></div>
       <div class="toolbar-right"><button class="btn btn-primary" data-action="add-manual">${icon('plus')} Ajouter une entrée</button></div>
     </div>
 
@@ -97,7 +97,7 @@ export function renderChronicle(params = {}, query = {}) {
     </div>
 
     <div class="chip-row">
-      ${select('filter-type', [{ value: '', label: 'Tous types' }, ...types], typeFilter, { placeholder: null })}
+      ${select('filter-type', [{ value: '', label: 'Tous types' }, ...types], typeFilter, { placeholder: null, ariaLabel: 'Filtrer par type' })}
       <input class="input input-sm" type="date" id="chronicle-from" value="${escapeHtml(from)}" aria-label="Du">
       <input class="input input-sm" type="date" id="chronicle-to" value="${escapeHtml(to)}" aria-label="Au">
       ${(q || typeFilter || from || to || categoryFilter) ? `<button class="chip chip-btn" data-action="clear-filters">Réinitialiser</button>` : ''}

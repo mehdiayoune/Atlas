@@ -228,6 +228,17 @@ Corrigé et vérifié :
 - Projets et rituel : pleine largeur, structure responsive.
 - Import d’emplois du temps ICS par lien, fichier ou texte, avec aperçu, déduplication, source actualisable et retrait.
 - Bandeau de mise à jour PWA, `skipWaiting`, installation guidée, `aria-current`, validation d’import, documentation complète.
+- Couleurs stockées assainies et liens de projet validés (`safeUrl`) : plus d’injection d’attribut depuis un import.
+- `pushStatus()` ne crée plus d’identité pendant le rendu.
+- Import : types imbriqués réparés et version future refusée.
+- Changement de mot de passe : toutes les sessions de l’utilisateur sont révoquées.
+- Synchronisation entrante au retour sur l’onglet, sans écraser les changements locaux non envoyés (conflit signalé).
+- Tests du backend conservés dans `app/tests/` + workflow GitHub Actions.
+- `publish.ps1` refuse un changement JS/CSS sans incrément de `CACHE`.
+- ICS : conversion `TZID` via `Intl` quand le fuseau est valide.
+- Accessibilité : labels sur les champs de recherche/édition, noms sur les boutons icône, scan automatisé des 25 routes (zéro manque).
+- Mode simple : accueil réduit à trois blocs visibles, outils secondaires repliés ; tâches à quatre vues principales ; jargon retiré (« localStorage », « PWA », « révision »).
+- Reste volontairement à faire : découpage du chargement des pages, retrait du `#` des URLs, fusion de synchronisation par entité, chiffrement de bout en bout, réinitialisation par e-mail.
 - Optimisation du rendu : un rendu dont le HTML est identique au précédent ne reconstruit plus le DOM (focus, scroll et sélection conservés ; aucune animation rejouée). Vérifié : 3 `renderCurrent()` redondants → 0 remplacement, et le contenu est bien rendu après une reconstruction de coquille.
 - Recherche : un seul scan des données au lieu de deux (résultats + compteurs).
 - Calendrier : index par date construit une fois par rendu au lieu de refiltrer toutes les données pour chaque case.

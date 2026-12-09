@@ -92,9 +92,10 @@ function applySmartView(tasks, view = 'all', today = todayStr()) {
   return list;
 }
 
-function renderSmartViews(s, activeView = 'all') {
-  return `<nav class="chip-row smart-views" aria-label="Vues intelligentes">
-    ${SMART_VIEWS.map((v) => { const count = applySmartView(s.tasks, v.key).length; const href = `#/tasks${v.key === 'all' ? '' : `?view=${v.key}`}`; return `<a class="chip chip-btn ${activeView === v.key ? 'active' : ''}" href="${href}">${v.label}${count ? ` <span class="muted">${count}</span>` : ''}</a>`; }).join('')}
+function renderSmartViews(s, activeView = 'all', keys = null) {
+  const views = keys ? SMART_VIEWS.filter((v) => keys.includes(v.key)) : SMART_VIEWS;
+  return `<nav class="chip-row smart-views" aria-label="Vues">
+    ${views.map((v) => { const count = applySmartView(s.tasks, v.key).length; const href = `#/tasks${v.key === 'all' ? '' : `?view=${v.key}`}`; return `<a class="chip chip-btn ${activeView === v.key ? 'active' : ''}" href="${href}" ${activeView === v.key ? 'aria-current="page"' : ''}>${v.label}${count ? ` <span class="muted">${count}</span>` : ''}</a>`; }).join('')}
   </nav>`;
 }
 
@@ -136,7 +137,11 @@ function renderSimpleTasks(s, query = {}) {
       </form>
       <details class="simple-help"><summary>Aide pour formuler</summary><p class="muted small quick-add-hint"><strong>Saisie rapide :</strong> verbe + résultat · demain · aujourd’hui · vendredi · dans 3 jours · p1-p4 · @projet · #tag · 30m · un jour · tous les jours</p></details>
     </div>
-    ${renderSmartViews(s, view)}
+    ${renderSmartViews(s, view, ['today', 'all', 'someday', 'done'])}
+    <details class="more-views" ${['today', 'all', 'someday', 'done'].includes(view) ? '' : 'open'}>
+      <summary>Plus de vues</summary>
+      ${renderSmartViews(s, view, ['inbox', 'upcoming', 'anytime', 'overdue'])}
+    </details>
     <div class="card simple-task-list-card">
       <div class="section-header"><div><h2>${viewLabel}</h2><p class="muted small">${viewHelp}</p></div><span class="chip">${list.length} tâche${list.length > 1 ? 's' : ''}</span></div>
       ${visible.length ? `<div class="task-list">${visible.map((t) => renderTaskCard(t, s, { compact: true, quickSchedule: view !== 'done', inbox: view === 'inbox' })).join('')}</div>`
@@ -380,7 +385,7 @@ export function renderTaskDetail(params = {}) {
           <div class="task-detail-header">
             <button class="task-check big ${done ? 'checked' : ''}" data-action="toggle-task" id="task-toggle">${done ? '✔' : ''}</button>
             <div style="flex:1">
-              <input class="input task-title-input ${done ? 'is-done' : ''}" id="task-title" value="${escapeHtml(t.title)}" placeholder="Titre">
+              <input class="input task-title-input ${done ? 'is-done' : ''}" id="task-title" aria-label="Titre de la tâche" value="${escapeHtml(t.title)}" placeholder="Titre">
             </div>
           </div>
 
@@ -418,7 +423,7 @@ export function renderTaskDetail(params = {}) {
 
         <section class="card" style="margin-top:16px">
           <div class="section-header"><h3>Description</h3><div class="section-actions"><button class="btn btn-sm btn-ghost" data-action="toggle-preview" id="desc-preview-btn">Aperçu</button><button class="btn btn-sm btn-primary" data-action="save-description">Enregistrer</button></div></div>
-          <textarea class="input" id="task-description" rows="8" placeholder="Détails, contexte, checklist… (markdown)">${escapeHtml(t.description || '')}</textarea>
+          <textarea class="input" id="task-description" aria-label="Description de la tâche" rows="8" placeholder="Détails, contexte, checklist… (markdown)">${escapeHtml(t.description || '')}</textarea>
           <div class="markdown-body" id="task-description-preview" hidden></div>
         </section>
 
@@ -444,7 +449,7 @@ export function renderTaskDetail(params = {}) {
                 <button class="icon-btn" data-action="delete-subtask" data-id="${x.id}" aria-label="Supprimer">${icon('trash')}</button>
               </li>`).join('')}
           </ul>
-          <form class="inline-add" data-form="add-subtask"><input class="input" name="title" placeholder="Ajouter une sous-tâche…"><button class="btn btn-sm" type="submit">+</button></form>
+          <form class="inline-add" data-form="add-subtask"><input class="input" name="title" placeholder="Ajouter une sous-tâche…" aria-label="Nouvelle sous-tâche"><button class="btn btn-sm" type="submit">+</button></form>
         </section>
 
         <section class="card" style="margin-top:16px">
@@ -454,7 +459,7 @@ export function renderTaskDetail(params = {}) {
                 <div class="comment-meta">${relativeTime(c.at)} <button class="icon-btn" data-action="delete-comment" data-id="${c.id}" aria-label="Supprimer">${icon('trash')}</button></div>
                 <div class="comment-body markdown-body">${renderMarkdown(c.content)}</div>
               </div>`).join('')}</div>` : `<p class="muted small">Aucun commentaire.</p>`}
-          <form class="inline-add" data-form="add-comment" style="margin-top:12px"><input class="input" name="content" placeholder="Ajouter un commentaire…"><button class="btn btn-sm" type="submit">Envoyer</button></form>
+          <form class="inline-add" data-form="add-comment" style="margin-top:12px"><input class="input" name="content" placeholder="Ajouter un commentaire…" aria-label="Nouveau commentaire"><button class="btn btn-sm" type="submit">Envoyer</button></form>
         </section>
 
         <section class="card" style="margin-top:16px">

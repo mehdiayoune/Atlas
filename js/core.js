@@ -241,6 +241,15 @@ export function formatClock(sec) {
   return `${pad(m)}:${pad(r)}`;
 }
 
+// Une couleur stockée ne doit jamais pouvoir sortir de son attribut HTML.
+export function safeColor(value, fallback = '') {
+  const v = String(value ?? '').trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(v)) return v;
+  if (/^var\(--[a-z0-9-]+\)$/i.test(v)) return v;
+  if (/^(rgba?|hsla?)\([0-9.,%\s/]+\)$/i.test(v) && v.length < 80) return v;
+  return fallback;
+}
+
 export function safeUrl(url) {
   const u = String(url || '').trim();
   if (!u) return '';

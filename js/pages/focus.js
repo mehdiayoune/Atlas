@@ -253,7 +253,7 @@ export function renderFocus(params = {}, query = {}) {
         <label class="field focus-outcome"><span class="field-label">Résultat / revue (3 min)</span><input class="input" id="focus-outcome" placeholder="Qu’ai-je fini ? Quelle est la prochaine action ?" value="${escapeHtml(timer.outcome || '')}"></label>
         <div class="focus-interruptions">
           <div class="section-header"><h4>Interruptions <span class="muted">${timer.interruptions.length}</span></h4><button class="btn btn-sm btn-ghost" type="button" data-action="fullscreen">Plein écran</button></div>
-          <div class="form-row"><input class="input" id="focus-interruption" placeholder="Capturer une interruption…"><select class="input" id="focus-interruption-kind"><option value="internal">Interne</option><option value="external">Externe</option></select><button class="btn btn-sm" type="button" data-action="add-interruption">Capturer</button></div>
+          <div class="form-row"><input class="input" id="focus-interruption" placeholder="Capturer une interruption…" aria-label="Décrire l’interruption"><select class="input" id="focus-interruption-kind" aria-label="Type d’interruption"><option value="internal">Interne</option><option value="external">Externe</option></select><button class="btn btn-sm" type="button" data-action="add-interruption">Capturer</button></div>
           ${timer.interruptions.length ? `<ul class="interruption-list">${timer.interruptions.map((x) => `<li><span>${x.kind === 'external' ? '👥' : '💭'}</span> ${escapeHtml(x.note)}</li>`).join('')}</ul>` : ''}
         </div>
       </section>

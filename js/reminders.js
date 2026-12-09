@@ -329,7 +329,7 @@ export function renderReminders(params = {}, query = {}) {
       ${shown.length ? `<div class="reminder-grid">${shown.map(renderReminderCard).join('')}</div>` : `<p class="muted">Aucun rappel ici. Crée-en un.</p>`}
     </section>
 
-    <section class="card reminder-limits"><h3>Ce qui fonctionne vraiment</h3><ul><li><strong>Site ouvert / PWA ouverte :</strong> rappels vérifiés régulièrement + son + notification navigateur si autorisée.</li><li><strong>App fermée :</strong> rattrapage à la réouverture. Sans backend push, pas de notification exacte au navigateur fermé.</li><li><strong>Optionnel :</strong> Notification Triggers / Periodic Sync si ton navigateur les supporte ; rien n’est garanti.</li><li><strong>Données :</strong> tout reste en local + export/import.</li></ul></section>
+    <section class="card reminder-limits"><h3>Ce qui fonctionne vraiment</h3><ul><li><strong>Site ouvert / application ouverte :</strong> rappels vérifiés régulièrement + son + notification du navigateur si autorisée.</li><li><strong>App fermée :</strong> rattrapage à la réouverture. Avec les notifications push activées dans les réglages, le serveur peut envoyer les rappels.</li><li><strong>Optionnel :</strong> Notification Triggers / Periodic Sync si ton navigateur les supporte ; rien n’est garanti.</li><li><strong>Données :</strong> dans ton carnet sur cet appareil, avec export/import.</li></ul></section>
   </div>`;
 }
 

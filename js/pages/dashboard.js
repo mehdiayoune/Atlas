@@ -335,27 +335,31 @@ function renderSimpleDashboard(s) {
       ${remaining.length > 3 ? `<p class="muted small simple-more">${remaining.length - 3} autre${remaining.length - 3 > 1 ? 's' : ''} tâche${remaining.length - 3 > 1 ? 's' : ''} <a href="#/tasks">dans Tâches</a>.</p>` : ''}
     </section>
 
-    ${renderDailyRitualCard(s)}
+    <details class="simple-rest">
+      <summary>Plus d’outils <span>rituel, projets, guide</span></summary>
 
-    <section class="home-projects" aria-labelledby="projects-title">
-      <div class="section-heading"><div><h2 id="projects-title">Projets</h2><p class="muted small">Un résultat à la fois. La prochaine action suffit.</p></div><a class="quiet-link" href="#/projects">Tous les projets</a></div>
-      ${projects.length ? `<div class="simple-projects-grid">${projects.map((p) => renderProjectCardMini(p, s)).join('')}</div>` : `<div class="simple-empty-project"><p class="muted">Aucun projet. Crée un projet seulement si plusieurs actions servent le même résultat.</p><button class="btn btn-sm btn-ghost" type="button" data-action="create-project">Créer un projet</button></div>`}
-    </section>
+      ${renderDailyRitualCard(s)}
 
-    <details class="simple-orientation" ${fresh ? 'open' : ''}>
-      <summary>Comment ça marche <span>en quatre repères</span></summary>
-      <ol>
-        <li><strong>Capture</strong><p>Note ce qui te passe par la tête. Ne trie pas encore parfaitement.</p></li>
-        <li><strong>Clarifie</strong><p>Transforme une idée en action : verbe + résultat. Ajoute une date ou un projet seulement si utile.</p></li>
-        <li><strong>Fais une chose</strong><p>Prends la première de la liste. Termine-la avant de regarder le reste.</p></li>
-        <li><strong>Reviens</strong><p>Ce qui est prévu ou en retard remonte. Une revue courte suffit ; rien n’est obligatoire.</p></li>
-      </ol>
-      <div class="simple-orientation-actions">
-        <button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Faire le parcours guidé</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-action="open-daily-ritual">Ouvrir le rituel du jour</button>
-      </div>
-      <p class="muted small">Par défaut, tout reste sur cet appareil. Un compte facultatif permet de le retrouver ailleurs, et une sauvegarde JSON dans Paramètres reste la sécurité de base. Rien n’est perdu en changeant de mode.</p>
-      ${fresh ? `<p><button class="link-btn" type="button" data-action="load-sample">Voir un exemple complet</button></p>` : ''}
+      <section class="home-projects" aria-labelledby="projects-title">
+        <div class="section-heading"><div><h2 id="projects-title">Projets</h2><p class="muted small">Un résultat à la fois. La prochaine action suffit.</p></div><a class="quiet-link" href="#/projects">Tous les projets</a></div>
+        ${projects.length ? `<div class="simple-projects-grid">${projects.map((p) => renderProjectCardMini(p, s)).join('')}</div>` : `<div class="simple-empty-project"><p class="muted">Aucun projet. Crée un projet seulement si plusieurs actions servent le même résultat.</p><button class="btn btn-sm btn-ghost" type="button" data-action="create-project">Créer un projet</button></div>`}
+      </section>
+
+      <details class="simple-orientation">
+        <summary>Comment ça marche <span>en quatre repères</span></summary>
+        <ol>
+          <li><strong>Capture</strong><p>Note ce qui te passe par la tête. Ne trie pas encore parfaitement.</p></li>
+          <li><strong>Clarifie</strong><p>Transforme une idée en action : verbe + résultat. Ajoute une date ou un projet seulement si utile.</p></li>
+          <li><strong>Fais une chose</strong><p>Prends la première de la liste. Termine-la avant de regarder le reste.</p></li>
+          <li><strong>Reviens</strong><p>Ce qui est prévu ou en retard remonte. Une revue courte suffit ; rien n’est obligatoire.</p></li>
+        </ol>
+        <div class="simple-orientation-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-action="open-guided-start">Faire le parcours guidé</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-action="open-daily-ritual">Ouvrir le rituel du jour</button>
+        </div>
+        <p class="muted small">Par défaut, tout reste sur cet appareil. Un compte facultatif permet de le retrouver ailleurs, et une sauvegarde JSON dans Paramètres reste la sécurité de base. Rien n’est perdu en changeant de mode.</p>
+        ${fresh ? `<p><button class="link-btn" type="button" data-action="load-sample">Voir un exemple complet</button></p>` : ''}
+      </details>
     </details>
 
     <div class="simple-footer">

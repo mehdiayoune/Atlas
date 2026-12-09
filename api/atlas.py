@@ -368,9 +368,12 @@ def session_user(handler):
 
 def create_session(user: dict) -> str:
     token = secrets.token_hex(32)
-    key = 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest()
-    redis('SET', key, user['id'])
-    redis('EXPIRE', key, SESSION_TTL)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    redis('SET', 'atlas:sess:' + digest, user['id'])
+    redis('EXPIRE', 'atlas:sess:' + digest, SESSION_TTL)
+    # index par utilisateur pour pouvoir révoquer toutes les sessions
+    redis('SADD', 'atlas:usersess:' + user['id'], digest)
+    redis('EXPIRE', 'atlas:usersess:' + user['id'], SESSION_TTL)
     return token
 
 
@@ -503,7 +506,11 @@ def do_login(handler):
 def do_logout(handler):
     token = bearer(handler)
     if token:
-        redis('DEL', 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest())
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        user_id = redis('GET', 'atlas:sess:' + digest)
+        redis('DEL', 'atlas:sess:' + digest)
+        if user_id:
+            redis('SREM', 'atlas:usersess:' + user_id, digest)
     return 200, {'ok': True}
 
 
@@ -529,6 +536,10 @@ def do_reset(handler):
     user['salt'] = salt
     user['hash'] = digest
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+    # Un mot de passe changé doit invalider toutes les sessions existantes.
+    for session_digest in redis('SMEMBERS', 'atlas:usersess:' + user['id']) or []:
+        redis('DEL', 'atlas:sess:' + session_digest)
+    redis('DEL', 'atlas:usersess:' + user['id'])
     return 200, {'ok': True}
 
 

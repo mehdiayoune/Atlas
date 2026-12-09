@@ -71,7 +71,7 @@ export function renderNotes(params = {}, query = {}) {
   return `
   <div class="page">
     <div class="page-toolbar">
-      <div class="toolbar-left"><input class="input search-input" id="notes-search" type="search" placeholder="Rechercher dans les notes…" value="${escapeHtml(query.q || '')}"></div>
+      <div class="toolbar-left"><input class="input search-input" id="notes-search" type="search" aria-label="Rechercher dans les notes" placeholder="Rechercher dans les notes…" value="${escapeHtml(query.q || '')}"></div>
       <div class="toolbar-right">
         <button class="btn btn-primary" data-action="create-note">${icon('plus')} Nouvelle note</button>
         <button class="btn btn-ghost btn-sm" data-action="create-note-template" data-template="meeting">Réunion</button>
@@ -143,22 +143,22 @@ export function renderNote(params = {}) {
         <button class="btn btn-sm btn-ghost" data-action="note-reminder">🔔 Rappel</button>
         <button class="btn btn-sm btn-ghost" data-action="toggle-pin">${n.pinned ? '📌 Désépingler' : '📌 Épingler'}</button>
         <button class="btn btn-sm btn-ghost" data-action="toggle-preview" id="preview-btn">Aperçu</button>
-        <button class="btn btn-danger btn-sm" data-action="delete-note">${icon('trash')}</button>
+        <button class="btn btn-danger btn-sm" data-action="delete-note" aria-label="Supprimer la note">${icon('trash')}</button>
       </div>
     </div>
 
     <div class="grid-2 note-editor-grid">
       <div class="card">
-        <input class="input note-title-input" id="note-title" placeholder="Titre" value="${escapeHtml(n.title || '')}">
+        <input class="input note-title-input" id="note-title" aria-label="Titre de la note" placeholder="Titre" value="${escapeHtml(n.title || '')}">
         <details class="note-metadata">
           <summary>Dossier + tags <span class="muted small">facultatif</span></summary>
           <div class="form-row">
-            <input class="input" id="note-folder" placeholder="Dossier" value="${escapeHtml(n.folder || '')}" list="folders-list">
+            <input class="input" id="note-folder" aria-label="Dossier de la note" placeholder="Dossier" value="${escapeHtml(n.folder || '')}" list="folders-list">
             <datalist id="folders-list">${folders.map((f) => `<option value="${escapeHtml(f)}">`).join('')}</datalist>
-            <input class="input" id="note-tags" placeholder="tags séparés par des virgules" value="${escapeHtml((n.tags || []).join(', '))}">
+            <input class="input" id="note-tags" aria-label="Tags de la note" placeholder="tags séparés par des virgules" value="${escapeHtml((n.tags || []).join(', '))}">
           </div>
         </details>
-        <textarea class="input note-content" id="note-content" rows="24" placeholder="Écris en markdown…">${escapeHtml(n.content || '')}</textarea>
+        <textarea class="input note-content" id="note-content" aria-label="Contenu de la note" rows="24" placeholder="Écris en markdown…">${escapeHtml(n.content || '')}</textarea>
         <p class="muted small note-help-line" style="margin-top:8px"><span id="note-wordcount">${wordCount(n.content)} mots</span> · Markdown simple : <code>**gras**</code>, <code># titre</code>, <code>- [ ] tâche</code> · <a href="#/help">Aide</a></p>
         <p class="muted small" id="note-saved"></p>
       </div>

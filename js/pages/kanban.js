@@ -53,7 +53,7 @@ export function renderKanban(params = {}, query = {}) {
           ${colTasks.map((t) => renderKanbanCard(t, s)).join('') || `<div class="kanban-empty">Glisse une tâche ici</div>`}
         </div>
         <form class="kanban-add" data-form="kanban-add" data-status="${col.value}">
-          <input class="input" name="title" placeholder="+ Ajouter une tâche">
+          <input class="input" name="title" placeholder="+ Ajouter une tâche" aria-label="Ajouter une tâche">
         </form>
       </section>`;
   }).join('');
@@ -63,7 +63,7 @@ export function renderKanban(params = {}, query = {}) {
     <div class="page-toolbar">
       <div class="toolbar-left">
         <select class="input" id="kanban-project" aria-label="Projet"><option value="">Tous les projets</option>${projects.map((p) => `<option value="${p.id}" ${p.id === projectFilter ? 'selected' : ''}>${escapeHtml((p.emoji || '📁') + ' ' + p.name)}</option>`).join('')}</select>
-        <input class="input search-input" id="kanban-search" type="search" placeholder="Filtrer…" value="${escapeHtml(query.q || '')}">
+        <input class="input search-input" id="kanban-search" type="search" aria-label="Filtrer les tâches" placeholder="Filtrer…" value="${escapeHtml(query.q || '')}">
       </div>
       <div class="toolbar-right"><button class="btn btn-primary" data-action="create-task">${icon('plus')} Nouvelle tâche</button></div>
     </div>

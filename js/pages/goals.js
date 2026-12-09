@@ -104,8 +104,8 @@ export function renderGoals(params = {}, query = {}) {
   <div class="page">
     <div class="page-toolbar">
       <div class="toolbar-left">
-        <input class="input search-input" id="goals-search" type="search" placeholder="Rechercher…" value="${escapeHtml(query.q || '')}">
-        <select class="input" id="goals-status"><option value="">Tous</option><option value="in-progress" ${statusFilter === 'in-progress' ? 'selected' : ''}>En cours</option><option value="done" ${statusFilter === 'done' ? 'selected' : ''}>Atteints</option></select>
+        <input class="input search-input" id="goals-search" type="search" aria-label="Rechercher un objectif" placeholder="Rechercher…" value="${escapeHtml(query.q || '')}">
+        <select class="input" id="goals-status" aria-label="Filtrer par statut"><option value="">Tous</option><option value="in-progress" ${statusFilter === 'in-progress' ? 'selected' : ''}>En cours</option><option value="done" ${statusFilter === 'done' ? 'selected' : ''}>Atteints</option></select>
       </div>
       <div class="toolbar-right"><button class="btn btn-primary" data-action="create-goal">${icon('plus')} Nouvel objectif</button></div>
     </div>
@@ -150,7 +150,7 @@ export function renderGoal(params = {}) {
   return `
   <div class="page">
     <div class="page-toolbar"><a class="btn btn-ghost btn-sm" href="#/goals">← Objectifs</a>
-      <div class="toolbar-right"><button class="btn btn-ghost btn-sm" data-action="goal-reminder">🔔 Rappel</button><button class="btn btn-ghost btn-sm" data-action="edit-goal">${icon('edit')} Modifier</button><button class="btn btn-danger btn-sm" data-action="delete-goal">${icon('trash')}</button></div>
+      <div class="toolbar-right"><button class="btn btn-ghost btn-sm" data-action="goal-reminder">🔔 Rappel</button><button class="btn btn-ghost btn-sm" data-action="edit-goal">${icon('edit')} Modifier</button><button class="btn btn-danger btn-sm" data-action="delete-goal" aria-label="Supprimer l’objectif">${icon('trash')}</button></div>
     </div>
 
     <header class="card project-header">

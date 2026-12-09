@@ -1,5 +1,5 @@
 // store.js — état global persistant (localStorage) + CRUD + suivi d'activité
-import { uid, nowIso, todayStr, addDays, pickColor, clamp, formatISODate } from './core.js';
+import { uid, nowIso, todayStr, addDays, pickColor, clamp, formatISODate, safeColor } from './core.js';
 
 const KEY = 'atlas-os-v1';
 const STORAGE_VERSION = 1;
@@ -60,15 +60,22 @@ function normalizeState(raw) {
   if (!raw || typeof raw !== 'object') return base;
   const s = { ...base, ...raw };
   s.profile = { ...base.profile, ...(raw.profile || {}) };
+  s.profile.accent = safeColor(s.profile.accent, '#9b7cff');
   s.settings = { ...base.settings, ...(raw.settings || {}) };
   for (const key of ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews']) {
     if (!Array.isArray(s[key])) s[key] = [];
   }
-  // réparations légères
-  s.habits = s.habits.map((h) => ({ target: 1, weekDays: [0, 1, 2, 3, 4, 5, 6], logs: {}, frequency: 'daily', emoji: '🔁', color: '#7c5cff', description: '', createdAt: nowIso(), archived: false, ...h, logs: (h && h.logs) || {} }));
-  s.tasks = s.tasks.map((t) => ({ subtasks: [], comments: [], tags: [], ...t }));
-  s.projects = s.projects.map((p) => ({ milestones: [], links: [], tags: [], ...p }));
-  s.goals = s.goals.map((g) => ({ milestones: [], linkedProjectIds: [], ...g }));
+  const list = (value) => (Array.isArray(value) ? value : []);
+  // réparations : un import malformé ne doit pas casser une page plus tard
+  s.habits = s.habits.filter((h) => h && typeof h === 'object').map((h) => ({ target: 1, weekDays: [0, 1, 2, 3, 4, 5, 6], logs: {}, frequency: 'daily', emoji: '🔁', color: '#7c5cff', description: '', createdAt: nowIso(), archived: false, ...h, color: safeColor(h.color, '#7c5cff'), logs: (h && typeof h.logs === 'object' && h.logs) || {} }));
+  s.tasks = s.tasks.filter((t) => t && typeof t === 'object').map((t) => ({ ...t, subtasks: list(t.subtasks), comments: list(t.comments), tags: list(t.tags) }));
+  s.projects = s.projects.filter((p) => p && typeof p === 'object').map((p) => ({ ...p, color: safeColor(p.color, '#9b7cff'), milestones: list(p.milestones), links: list(p.links), tags: list(p.tags) }));
+  s.goals = s.goals.filter((g) => g && typeof g === 'object').map((g) => ({ ...g, milestones: list(g.milestones), linkedProjectIds: list(g.linkedProjectIds) }));
+  s.events = s.events.filter((e) => e && typeof e === 'object').map((e) => ({ ...e, color: safeColor(e.color, '#9b7cff') }));
+  s.notes = s.notes.filter((n) => n && typeof n === 'object').map((n) => ({ ...n, tags: list(n.tags) }));
+  s.journal = s.journal.filter((j) => j && typeof j === 'object').map((j) => ({ ...j, tags: list(j.tags) }));
+  s.calendarFeeds = s.calendarFeeds.filter((f) => f && typeof f === 'object');
+  s.reminders = s.reminders.filter((r) => r && typeof r === 'object');
   return s;
 }
 
@@ -987,6 +994,8 @@ export function importJSON(text) {
   // Refuser un objet quelconque plutôt que d’écraser un carnet avec un fichier vide ou étranger.
   const looksLikeAtlas = parsed.app === 'atlas' || data.profile || data.settings || Array.isArray(data.tasks) || Array.isArray(data.projects) || Array.isArray(data.notes);
   if (!looksLikeAtlas) throw new Error('Ce fichier ne ressemble pas à une sauvegarde Atlas.');
+  const version = Number(data.version ?? parsed.version ?? 0);
+  if (version > STORAGE_VERSION) throw new Error('Cette sauvegarde vient d’une version plus récente d’Atlas. Mets à jour l’application avant de l’importer.');
   replaceState(data);
   pushActivitySafe('system', 'Données importées');
 }

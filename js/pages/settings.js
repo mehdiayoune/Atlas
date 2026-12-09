@@ -58,7 +58,7 @@ export function renderSettings() {
     <section class="card" id="settings-profile">
       <h2>Profil</h2>
       <label class="field"><span class="field-label">Prénom / nom</span><input class="input" id="profile-name" value="${escapeHtml(profile.name || '')}" placeholder="Comment tu t’appelles ?"></label>
-      <p class="muted small">Utilisé pour te saluer. Par défaut, tout est enregistré <strong>sur cet appareil</strong> (localStorage). Si tu crées un compte, ton carnet est synchronisé sur ton serveur.</p>
+      <p class="muted small">Utilisé pour te saluer. Par défaut, tout est enregistré <strong>sur cet appareil, dans ce navigateur</strong>. Si tu crées un compte, ton carnet est synchronisé sur ton serveur.</p>
     </section>
 
     <section class="card simple-mode-setting" id="settings-simple" style="margin-top:16px">
@@ -83,7 +83,7 @@ export function renderSettings() {
     <section class="card reminder-settings" id="settings-reminders" style="margin-top:16px">
       <h2>Rappels & notifications</h2>
       <label class="checkbox-field"><input type="checkbox" id="reminders-enabled" ${settings.remindersEnabled !== false ? 'checked' : ''}> <strong>Rappels activés</strong></label>
-      <label class="checkbox-field"><input type="checkbox" id="browser-notifications" ${settings.browserNotifications ? 'checked' : ''}> Notifications navigateur / PWA</label>
+      <label class="checkbox-field"><input type="checkbox" id="browser-notifications" ${settings.browserNotifications ? 'checked' : ''}> Notifications du navigateur</label>
       <label class="checkbox-field"><input type="checkbox" id="reminder-sound" ${settings.reminderSound !== false ? 'checked' : ''}> Son</label>
       <div class="form-row" style="margin-top:12px">
         <label class="field"><span class="field-label">Report par défaut (minutes)</span><input class="input" type="number" id="reminder-snooze" min="1" max="1440" value="${Number(settings.reminderSnoozeMinutes) || 10}"><span class="field-hint">Quand tu reportes un rappel, combien de temps avant qu’il revienne.</span></label>
@@ -126,7 +126,7 @@ export function renderSettings() {
         <button class="btn btn-ghost" data-action="export-csv">${icon('download')} Exporter les tâches (CSV)</button>
         <button class="btn btn-ghost" data-action="export-md">${icon('download')} Exporter le journal (Markdown)</button>
         <button class="btn btn-ghost" data-action="export-ics">${icon('download')} Exporter calendrier + tâches + rappels (ICS)</button>
-        <input type="file" id="import-file" accept="application/json,.json" hidden>
+        <input type="file" id="import-file" accept="application/json,.json" aria-label="Fichier de sauvegarde à importer" hidden>
       </div>
       ${settings.lastBackupAt ? `<p class="muted small">Dernière sauvegarde : ${formatDateFr(settings.lastBackupAt.slice(0, 10))}</p>` : ''}
     </section>

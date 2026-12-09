@@ -125,7 +125,7 @@ export function renderHabits(params = {}, query = {}) {
   return `
   <div class="page">
     <div class="page-toolbar">
-      <div class="toolbar-left"><input class="input search-input" id="habits-search" type="search" placeholder="Rechercher…" value="${escapeHtml(query.q || '')}"></div>
+      <div class="toolbar-left"><input class="input search-input" id="habits-search" type="search" aria-label="Rechercher une habitude" placeholder="Rechercher…" value="${escapeHtml(query.q || '')}"></div>
       <div class="toolbar-right">
         <label class="checkbox-field"><input type="checkbox" id="show-archived" ${showArchived ? 'checked' : ''}> Archivées</label>
         <button class="btn btn-primary" data-action="create-habit">${icon('plus')} Nouvelle habitude</button>
@@ -196,7 +196,7 @@ export function renderHabit(params = {}) {
       <div class="toolbar-right">
         <button class="btn btn-ghost btn-sm" data-action="edit-habit">${icon('edit')} Modifier</button>
         <button class="btn btn-ghost btn-sm" data-action="archive-habit">${h.archived ? 'Désarchiver' : 'Archiver'}</button>
-        <button class="btn btn-danger btn-sm" data-action="delete-habit">${icon('trash')}</button>
+        <button class="btn btn-danger btn-sm" data-action="delete-habit" aria-label="Supprimer l’habitude">${icon('trash')}</button>
       </div>
     </div>
 

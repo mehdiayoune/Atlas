@@ -245,7 +245,7 @@ export function textarea(name, value = '', opts = {}) {
 }
 
 export function select(name, options = [], value = '', opts = {}) {
-  const { required = false, placeholder = null } = opts;
+  const { required = false, placeholder = null, ariaLabel = '' } = opts;
   const optsHtml = [];
   if (placeholder != null && placeholder !== false) optsHtml.push(`<option value="" ${value === '' ? 'selected' : ''}>${escapeHtml(placeholder || '—')}</option>`);
   for (const o of options) {
@@ -254,7 +254,7 @@ export function select(name, options = [], value = '', opts = {}) {
     const color = typeof o === 'object' && o.color ? ` style="color:${o.color}"` : '';
     optsHtml.push(`<option value="${escapeAttr(val)}" ${val === value ? 'selected' : ''}${color}>${escapeHtml(label)}</option>`);
   }
-  return `<select class="input" name="${escapeAttr(name)}" ${required ? 'required' : ''}>${optsHtml.join('')}</select>`;
+  return `<select class="input" name="${escapeAttr(name)}" ${required ? 'required' : ''}${ariaLabel ? ` aria-label="${escapeAttr(ariaLabel)}"` : ''}>${optsHtml.join('')}</select>`;
 }
 
 export function checkbox(name, checked = false, label = '') {

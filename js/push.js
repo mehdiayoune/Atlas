@@ -46,10 +46,10 @@ export function pushSupported() {
 }
 
 export function pushStatus() {
-  const identity = deviceIdentity();
+  const identity = readIdentity(); // lecture seule : rendre une page ne doit rien créer
   if (!pushSupported()) return { level: 'unsupported', text: 'Ce navigateur ne gère pas les notifications push.' };
   if (Notification.permission === 'denied') return { level: 'denied', text: 'Notifications bloquées dans les réglages du navigateur.' };
-  if (identity.enabled && Notification.permission === 'granted') {
+  if (identity?.enabled && Notification.permission === 'granted') {
     const at = identity.lastSyncAt ? new Date(identity.lastSyncAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
     return { level: 'on', text: `Notifications activées sur cet appareil${at ? `, dernière synchro à ${at}` : ''}.` };
   }

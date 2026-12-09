@@ -389,6 +389,13 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .simple-orientation li p { color: var(--muted); font-size: .8rem; margin: 0; }
 .simple-orientation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 
+.simple-rest { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
+.simple-rest > summary { cursor: pointer; color: var(--muted); font-size: .82rem; display: flex; justify-content: space-between; gap: 12px; padding: 4px 2px 10px; }
+.simple-rest > summary span { color: var(--faint); font-size: .74rem; }
+.simple-rest > * + * { margin-top: 16px; }
+.more-views { margin: -4px 0 14px; }
+.more-views > summary { cursor: pointer; color: var(--muted); font-size: .78rem; margin-bottom: 8px; }
+.more-views .smart-views { margin-bottom: 8px; }
 .simple-footer { grid-column: 1 / -1; display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0 0; border-top: 1px solid var(--border); color: var(--muted); font-size: .78rem; }
 .simple-footer span { margin-right: 4px; }
 

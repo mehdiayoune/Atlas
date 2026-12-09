@@ -1,5 +1,5 @@
 // pages/projects.js — liste + fiche projet + sous-pages
-import { escapeHtml, formatDateFr, formatDateShortFr, todayStr, addDays, relativeTime, stripMarkdown, truncate, pickColor, uid } from '../core.js';
+import { escapeHtml, formatDateFr, formatDateShortFr, todayStr, addDays, relativeTime, stripMarkdown, truncate, pickColor, uid, safeUrl } from '../core.js';
 import { renderMarkdown } from '../markdown.js';
 import {
   getState, createProject, updateProject, deleteProject, projectProgress, projectTasks, projectStatusOf, PROJECT_STATUSES,
@@ -383,7 +383,7 @@ export function renderProject(params = {}, query = {}) {
       </div>
       <div class="card" style="margin-top:16px">
         ${links.length ? `<ul class="links-list">${links.map((l, i) => `
-            <li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.title || l.url)} ↗</a>
+            <li>${safeUrl(l.url) ? `<a href="${escapeHtml(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.title || l.url)} ↗</a>` : `<span class="muted">${escapeHtml(l.title || l.url)} (lien non ouvrable)</span>`}
             <button class="icon-btn" data-action="delete-link" data-index="${i}" aria-label="Supprimer">${icon('trash')}</button></li>`).join('')}</ul>` : `<p class="muted">Aucun lien.</p>`}
       </div>`;
   } else if (tab === 'activity') {
@@ -403,7 +403,7 @@ export function renderProject(params = {}, query = {}) {
           ${PROJECT_STATUSES.map((x) => `<option value="${x.value}" ${x.value === p.status ? 'selected' : ''}>${x.emoji} ${x.label}</option>`).join('')}
         </select>
         <button class="btn btn-ghost btn-sm" data-action="archive-project">${p.status === 'archived' ? 'Désarchiver' : 'Archiver'}</button>
-        <button class="btn btn-danger btn-sm" data-action="delete-project">${icon('trash')}</button>
+        <button class="btn btn-danger btn-sm" data-action="delete-project" aria-label="Supprimer le projet">${icon('trash')}</button>
       </div>
     </div>
 

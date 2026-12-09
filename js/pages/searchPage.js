@@ -18,7 +18,7 @@ export function renderSearch(params = {}, query = {}) {
   return `
   <div class="page">
     <div class="search-hero card">
-      <input class="input search-input big" id="search-input" type="search" placeholder="Cherche dans tout : projets, tâches, notes, journal, habitudes, objectifs…" value="${escapeHtml(q)}" autofocus>
+      <input class="input search-input big" id="search-input" type="search" aria-label="Rechercher dans Atlas" placeholder="Cherche dans tout : projets, tâches, notes, journal, habitudes, objectifs…" value="${escapeHtml(q)}" autofocus>
       <div class="chip-row" style="margin-top:12px">
         <button class="chip chip-btn ${!typeFilter ? 'active' : ''}" data-action="set-type" data-type="">Tout ${q && results.length ? `(${results.length})` : ''}</button>
         ${types.filter((t) => counts[t]).map((t) => `<button class="chip chip-btn ${typeFilter === t ? 'active' : ''}" data-action="set-type" data-type="${t}">${TYPE_LABELS[t]} (${counts[t] || 0})</button>`).join('')}

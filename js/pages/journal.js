@@ -40,7 +40,7 @@ export function renderJournal(params = {}, query = {}) {
   return `
   <div class="page">
     <div class="page-toolbar">
-      <div class="toolbar-left"><input class="input search-input" id="journal-search" type="search" placeholder="Rechercher dans le journal…" value="${escapeHtml(query.q || '')}"></div>
+      <div class="toolbar-left"><input class="input search-input" id="journal-search" type="search" aria-label="Rechercher dans le journal" placeholder="Rechercher dans le journal…" value="${escapeHtml(query.q || '')}"></div>
       <div class="toolbar-right"><button class="btn btn-primary" data-action="today">${icon('edit')} ${hasToday ? 'Continuer aujourd’hui' : 'Écrire aujourd’hui'}</button></div>
     </div>
 
@@ -114,13 +114,13 @@ export function renderJournalDay(params = {}) {
       <a class="btn btn-ghost btn-sm" href="#/journal">← Journal</a>
       <div class="calendar-nav">
         <button class="icon-btn" data-action="prev-day" aria-label="Jour précédent">${icon('chevron-left')}</button>
-        <input class="input input-sm" type="date" id="journal-date-picker" value="${date}">
+        <input class="input input-sm" type="date" id="journal-date-picker" aria-label="Date du journal" value="${date}">
         <button class="icon-btn" data-action="next-day" aria-label="Jour suivant">${icon('chevron-right')}</button>
       </div>
       <div class="toolbar-right">
         <button class="btn btn-sm btn-ghost" data-action="journal-reminder">🔔 Rappel</button>
         ${date === today ? `<span class="chip">Aujourd’hui</span>` : `<button class="btn btn-sm btn-ghost" data-action="go-today">Aujourd’hui</button>`}
-        ${entry ? `<button class="btn btn-sm btn-danger" data-action="delete-entry">${icon('trash')}</button>` : ''}
+        ${entry ? `<button class="btn btn-sm btn-danger" data-action="delete-entry" aria-label="Supprimer l’entrée">${icon('trash')}</button>` : ''}
       </div>
     </div>
 
@@ -128,7 +128,7 @@ export function renderJournalDay(params = {}) {
       <div>
         <section class="card">
           <p class="hero-date">${escapeHtml(formatDateFr(date, true))}</p>
-          <input class="input journal-title-input" id="journal-title" placeholder="Titre de la journée (optionnel)" value="${escapeHtml(e.title || '')}">
+          <input class="input journal-title-input" id="journal-title" aria-label="Titre de la journée" placeholder="Titre de la journée (optionnel)" value="${escapeHtml(e.title || '')}">
 
           <div class="journal-scales">
             <div class="scale-group"><span class="field-label">Humeur</span>
@@ -142,10 +142,10 @@ export function renderJournalDay(params = {}) {
           <input type="hidden" id="journal-mood" value="${e.mood || 3}">
           <input type="hidden" id="journal-energy" value="${e.energy || 3}">
 
-          <textarea class="input journal-content" id="journal-content" rows="16" placeholder="Qu’est-ce qui s’est passé ? Qu’as-tu appris ? Comment tu te sens ? (markdown)">${escapeHtml(e.content || '')}</textarea>
+          <textarea class="input journal-content" id="journal-content" aria-label="Contenu du journal" rows="16" placeholder="Qu’est-ce qui s’est passé ? Qu’as-tu appris ? Comment tu te sens ? (markdown)">${escapeHtml(e.content || '')}</textarea>
 
           <div class="form-row" style="margin-top:10px">
-            <input class="input" id="journal-tags" placeholder="tags séparés par des virgules" value="${escapeHtml((e.tags || []).join(', '))}">
+            <input class="input" id="journal-tags" aria-label="Tags du journal" placeholder="tags séparés par des virgules" value="${escapeHtml((e.tags || []).join(', '))}">
             <button class="btn btn-primary" data-action="save">Enregistrer</button>
           </div>
           <p class="muted small" id="journal-wordcount" style="margin-top:8px">${wordCount(e.content)} mots</p>

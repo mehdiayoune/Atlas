@@ -1,0 +1,154 @@
+import http.client
+import json
+import os
+import sys
+from pathlib import Path
+import threading
+from http.server import HTTPServer
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
+
+import atlas  # noqa: E402
+
+memory = {}
+counters = {}
+sets = {}
+
+
+def fake_redis(*args):
+    command = str(args[0]).upper()
+    if command == 'GET':
+        return memory.get(args[1])
+    if command == 'SET':
+        memory[args[1]] = args[2]
+        return 'OK'
+    if command == 'EXISTS':
+        return 1 if args[1] in memory else 0
+    if command == 'DEL':
+        return 1 if memory.pop(args[1], None) is not None else 0
+    if command == 'INCR':
+        counters[args[1]] = counters.get(args[1], 0) + 1
+        return counters[args[1]]
+    if command == 'EXPIRE':
+        return 1
+    if command == 'SADD':
+        sets.setdefault(args[1], set()).add(args[2])
+        return 1
+    if command == 'SREM':
+        sets.get(args[1], set()).discard(args[2])
+        return 1
+    if command == 'SMEMBERS':
+        return list(sets.get(args[1], set()))
+    raise AssertionError(f'commande inattendue {command}')
+
+
+atlas.redis = fake_redis
+
+server = HTTPServer(('127.0.0.1', 0), atlas.handler)
+port = server.server_address[1]
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def call(path, method='GET', body=None, token=None):
+    headers = {'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+    conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+    response = conn.getresponse()
+    return response.status, json.loads(response.read().decode())
+
+
+email = 'mehdi@example.com'
+password = 'motdepasse-solide'
+
+status, data = call('/api/atlas?action=register', 'POST', {'email': email, 'password': password})
+assert status == 200 and data['token'] and data['recoveryCode'], (status, data)
+token = data['token']
+recovery = data['recoveryCode']
+
+status, _ = call('/api/atlas?action=register', 'POST', {'email': email, 'password': password})
+assert status == 409, status
+
+status, _ = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'mauvais-mot-de-passe'})
+assert status == 401, status
+
+status, data = call('/api/atlas?action=login', 'POST', {'email': email, 'password': password})
+assert status == 200 and data['token'], (status, data)
+
+status, data = call('/api/atlas?action=me', token=token)
+assert status == 200 and data['id'].startswith('usr_'), (status, data)
+
+snapshot = {'tasks': [{'id': 't1', 'title': 'Test'}], 'projects': []}
+status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot, 'baseRevision': 0}, token)
+assert status == 200 and data['revision'] == 1, (status, data)
+
+status, data = call('/api/atlas?action=state', token=token)
+assert status == 200 and data['revision'] == 1 and data['state'] == snapshot, (status, data)
+
+status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot, 'baseRevision': 0}, token)
+assert status == 409, (status, data)
+
+status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot, 'baseRevision': 1}, token)
+assert status == 200 and data['revision'] == 2, (status, data)
+
+status, _ = call('/api/atlas?action=reset', 'POST', {'email': email, 'recoveryCode': 'faux', 'password': 'nouveau-mot-de-passe'})
+assert status == 401, status
+
+status, _ = call('/api/atlas?action=reset', 'POST', {'email': email, 'recoveryCode': recovery, 'password': 'nouveau-mot-de-passe'})
+assert status == 200, status
+
+# le reset doit révoquer les sessions existantes
+status, _ = call('/api/atlas?action=me', token=token)
+assert status == 401, status
+
+status, _ = call('/api/atlas?action=login', 'POST', {'email': email, 'password': password})
+assert status == 401, status
+status, data = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'nouveau-mot-de-passe'})
+assert status == 200, (status, data)
+
+status, _ = call('/api/atlas?action=logout', 'POST', token=token)
+assert status == 200, status
+status, _ = call('/api/atlas?action=me', token=token)
+assert status == 401, status
+
+stored = memory['atlas:user:' + atlas.hashlib.sha256(email.encode()).hexdigest()]
+assert password not in stored and 'recoveryCode' not in stored, 'secret en clair'
+
+# --- phase 2 : vérification d’e-mail quand SMTP est configuré ---
+import re  # noqa: E402
+
+os.environ['ATLAS_SMTP_HOST'] = 'smtp.example.com'
+os.environ['ATLAS_SMTP_FROM'] = 'atlas@example.com'
+sent = {}
+
+
+def fake_send(to, subject, text):
+    sent['to'] = to
+    sent['text'] = text
+    sent['code'] = re.search(r'(\d{6})', text).group(1)
+
+
+atlas.send_email = fake_send
+email2 = 'nouveau@example.com'
+status, data = call('/api/atlas?action=register', 'POST', {'email': email2, 'password': password})
+assert status == 200 and data.get('needsVerification') is True and 'token' not in data, (status, data)
+assert sent.get('to') == email2 and sent.get('code'), sent
+
+status, data = call('/api/atlas?action=login', 'POST', {'email': email2, 'password': password})
+assert status == 403 and data.get('needsVerification') is True, (status, data)
+
+status, _ = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': '000000' if sent['code'] != '000000' else '111111'})
+assert status == 401, status
+
+status, data = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': sent['code']})
+assert status == 200 and data.get('token'), (status, data)
+
+status, data = call('/api/atlas?action=login', 'POST', {'email': email2, 'password': password})
+assert status == 200 and data.get('token'), (status, data)
+
+stored2 = memory['atlas:user:' + atlas.hashlib.sha256(email2.encode()).hexdigest()]
+assert sent['code'] not in stored2, 'code de vérification stocké en clair'
+
+server.shutdown()
+print('ACCOUNT FLOW OK (avec et sans vérification e-mail)')
