@@ -1,0 +1,156 @@
+# Backend Atlas (0 €, sans compte)
+
+Notifications même fermé + rafraîchissement de l’emploi du temps 2×/jour, sans système de comptes.
+
+## Ce que ça fait
+
+- Envoie une **notification push** quand un rappel arrive, même si Atlas est fermé (selon navigateur/système).
+- Rafraîchit l’**emploi du temps ICS** deux fois par jour (cron 8 h et 18 h UTC par défaut) et garde la dernière version côté serveur.
+- Quand tu réouvres Atlas, l’app récupère l’emploi du temps rafraîchi et importe les nouveautés (sans doublons).
+- Envoie une notification de test.
+- **Pas de compte, pas de mot de passe, pas de profil.**
+
+## Architecture
+
+```text
+Navigateur                      Vercel                      Upstash Redis (gratuit)
+├─ identity (localStorage)  →   api/atlas.py            →   atlas:dev:<id> (JSON)
+├─ push subscription        →     auth par secret           rappels, push, ICS
+└─ rappels + URL ICS        →     Web Push (VAPID)      →   service push du navigateur
+                                 ↑
+                           Vercel Cron 8 h / 18 h
+```
+
+- Une seule fonction Python : `api/atlas.py`.
+- Aucune dépendance front. Côté serveur : `cryptography` (déclarée dans `requirements.txt`).
+- Stockage via l’API REST d’Upstash : aucun client à installer.
+
+## Ce qui est stocké
+
+Par appareil, sous `atlas:dev:<deviceId>` :
+
+- le hash du secret de l’appareil (jamais le secret en clair) ;
+- l’abonnement push (endpoint + clés publiques) ;
+- les rappels validés : titre, message, heure, répétition ;
+- l’URL ICS et la dernière version téléchargée de l’emploi du temps ;
+- les marqueurs d’envoi (pour ne jamais envoyer deux fois le même rappel).
+
+**Ne sont pas stockés** : ton nom, tes tâches, tes notes, ton journal, tes projets, tes habitudes.
+
+L’URL ICS et le contenu de l’emploi du temps sont quand même des données personnelles : c’est le compromis de l’option B.
+
+## Sécurité
+
+- Chaque appareil génère un `deviceId` et un **secret de 256 bits**. Le secret est gardé dans `localStorage` sous `atlas-push-v1`, **séparé de `atlas-os-v1`** : il n’est jamais inclus dans l’export JSON.
+- Le serveur ne garde que `SHA-256(secret)` et compare en temps constant.
+- Aucun endpoint ne liste les appareils. Sans le secret d’un appareil, on ne peut pas lire ses données.
+- L’URL ICS est validée : `https` uniquement, résolution DNS, refus des adresses privées/loopback, redirections revalidées, taille limitée (2 Mo), timeout.
+- Le cron exige `ATLAS_CRON_SECRET` en `Authorization: Bearer`.
+- Aucune clé privée VAPID ni aucun token Redis côté client.
+- Le serveur ne renvoie jamais de détail d’exception interne.
+- Limite de corps : 256 Ko ; 200 rappels maximum.
+
+Ce n’est pas un système multi-utilisateur : c’est un carnet personnel. Un appareil volé avec son navigateur non verrouillé peut être utilisé, comme n’importe quelle session locale.
+
+## Mise en place (une fois)
+
+### 1. Base Redis gratuite
+
+Crée une base sur <https://upstash.com> (offre gratuite), puis récupère :
+
+```text
+ATLAS_REDIS_URL      = https://…upstash.io
+ATLAS_REDIS_TOKEN    = …
+```
+
+### 2. Clés VAPID
+
+```powershell
+python -m pip install cryptography
+cd C:\Users\mehdi\OneDrive\Documents\mon_site\app
+python scripts/vapid_keys.py
+```
+
+Ça affiche :
+
+```text
+ATLAS_VAPID_PRIVATE=…
+ATLAS_VAPID_PUBLIC=…
+ATLAS_VAPID_SUBJECT=mailto:ton-email@example.com
+ATLAS_CRON_SECRET=…
+```
+
+Garde ces valeurs en lieu sûr. Si tu perds la clé privée VAPID, les abonnements push existants ne fonctionnent plus : il faut réactiver les notifications.
+
+### 3. Variables d’environnement Vercel
+
+Dans **Project → Settings → Environment Variables** (Production, Preview et Development) :
+
+```text
+ATLAS_REDIS_URL
+ATLAS_REDIS_TOKEN
+ATLAS_VAPID_PRIVATE
+ATLAS_VAPID_PUBLIC
+ATLAS_VAPID_SUBJECT   (mailto:… ou https://…)
+ATLAS_CRON_SECRET
+```
+
+Aucune de ces valeurs ne doit être commitée.
+
+### 4. Redéployer
+
+```powershell
+cd C:\Users\mehdi\OneDrive\Documents\mon_site
+.\publish.ps1 "Backend push + emploi du temps"
+```
+
+Puis redéploie Vercel si le déploiement automatique n’est pas connecté.
+
+### 5. Activer dans Atlas
+
+```text
+Paramètres → Rappels & notifications → Notifications même fermées → Activer
+```
+
+Autorise les notifications quand le navigateur le demande. Sur iPhone, installe d’abord Atlas sur l’écran d’accueil (bouton **Écran d’accueil**).
+
+## Limites honnêtes
+
+- **0 €** repose sur les offres gratuites de Vercel et Upstash : les quotas peuvent évoluer.
+- Vercel Cron : selon ton plan, le nombre de crons ou leur fréquence peut être limité. Les deux horaires 8 h / 18 h sont dans `vercel.json`, en **UTC**. Ajuste-les à ton fuseau si nécessaire.
+- Le rafraîchissement n’a lieu qu’à ces deux passages : entre-temps, la copie serveur peut avoir jusqu’à ~12 h de retard.
+- Un seul lien d’emploi du temps est suivi à la fois.
+- Les notifications push dépendent du navigateur, du système et de la permission. Sur iPhone, elles exigent la PWA installée. La livraison n’est jamais garantie à 100 %.
+- Le cron tourne sur Vercel : si le projet est en pause ou le quota atteint, rien ne part.
+- Les fuseaux `TZID` de l’ICS sont approximés en heure locale.
+- Pas de synchronisation des tâches/notes : seulement les rappels et l’emploi du temps.
+
+## Tester
+
+Crypto et validation côté serveur (dans un environnement Python avec `cryptography`) :
+
+```powershell
+python -m venv $env:TEMP\atlas-venv
+& "$env:TEMP\atlas-venv\Scripts\python.exe" -m pip install cryptography
+& "$env:TEMP\atlas-venv\Scripts\python.exe" <script de test>
+```
+
+Le handler peut être testé localement sans Redis :
+
+```python
+GET /api/atlas?action=health  -> 200 {"ok": true}
+GET /api/atlas?action=config  -> 200 {"vapidPublicKey": "…", "push": true}
+POST /api/atlas?action=sync   -> 401 sans secret d’appareil
+GET /api/atlas?action=cron    -> 401 sans ATLAS_CRON_SECRET
+```
+
+## Dépannage
+
+| Symptôme | Cause probable |
+|---|---|
+| « Le serveur de notifications n’est pas encore configuré » | `ATLAS_VAPID_PRIVATE` / `ATLAS_VAPID_PUBLIC` absents sur Vercel |
+| « Appareil non reconnu » | secret local perdu ou base Redis vidée : désactive puis réactive |
+| Aucun push | permission refusée, PWA non installée sur iPhone, ou cron non passé |
+| Emploi du temps pas à jour | cron désactivé/quota, ou lien ICS protégé par mot de passe |
+| « Adresse non publique refusée » | le lien ICS pointe vers localhost ou un réseau privé |
+| `Push refuse` | clé VAPID régénérée : réactive les notifications |

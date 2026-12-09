@@ -28,6 +28,7 @@ import { openQuickAdd } from './quickadd.js';
 import { openOnboarding } from './onboarding.js';
 import { renderBriefing, mountBriefing } from './briefing.js';
 import './install.js'; // capture l’invite d’installation PWA
+import { wirePushSync, pullFeed } from './push.js';
 import { emptyState } from './components.js';
 import { icon } from './icons.js';
 
@@ -396,9 +397,12 @@ function boot() {
   });
 
   registerAtlasCommands();
+  wirePushSync();
 
   if (!location.hash) location.hash = '#/';
   renderCurrent();
+  // Si les notifications sont déjà activées, récupère l’emploi du temps rafraîchi par le serveur.
+  setTimeout(() => { pullFeed().catch(() => {}); }, 1200);
 
   // Première visite : une prise en main courte, jamais bloquante, mémorisée.
   {

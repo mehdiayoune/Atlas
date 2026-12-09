@@ -9,7 +9,8 @@ import { navigate, renderCurrent } from '../router.js';
 import { requestNotificationPermission } from '../reminders.js';
 import { buildICS } from '../ics.js';
 import { openOnboarding } from '../onboarding.js';
-import { canInstall, promptInstall, installHint } from '../install.js';
+import { canInstall, promptInstall, installHint, openInstallGuide } from '../install.js';
+import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification } from '../push.js';
 
 const ACCENTS = [
   { name: 'Violet', value: '#9b7cff' },
@@ -39,6 +40,7 @@ export function renderSettings() {
   const accent = profile.accent || '#9b7cff';
   const size = rawStorageSize(); const saveStatus = getSaveStatus(); const quota = saveStatus.storageEstimate;
   const reminderPermission = !('Notification' in window) ? 'unsupported' : Notification.permission;
+  const pushState = pushStatus();
 
   const sections = [
     ['settings-profile', 'Profil'], ['settings-simple', 'Simplicité'], ['settings-appearance', 'Apparence'],
@@ -90,8 +92,18 @@ export function renderSettings() {
       <label class="checkbox-field"><input type="checkbox" id="daily-digest" ${settings.dailyDigest ? 'checked' : ''}> Briefing quotidien</label>
       <label class="field"><span class="field-label">Heure du briefing</span><input class="input" type="time" id="daily-digest-time" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"></label>
       <div class="settings-actions"><a class="btn btn-ghost btn-sm" href="#/briefing">Ouvrir le briefing</a></div>
-      <p class="muted small">À l’heure choisie, Atlas crée une notification et un briefing prêt à lire. Si Atlas est fermé, il apparaît à la prochaine ouverture (pas de push serveur).</p>
-      <p class="muted small">Les notifications exactes au navigateur fermé nécessitent un backend + push. Sans serveur, Atlas rattrape les rappels à la réouverture.</p>
+      <p class="muted small">À l’heure choisie, Atlas crée une notification et un briefing prêt à lire. Si Atlas est fermé, il apparaît à la prochaine ouverture tant que le push n’est pas activé.</p>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+      <h3>Notifications même fermées</h3>
+      <p class="muted small">Un petit serveur sans compte peut envoyer les rappels et rafraîchir l’emploi du temps 2×/jour, même quand Atlas est fermé. Sur iPhone, installe d’abord Atlas sur l’écran d’accueil.</p>
+      <p class="save-status ${pushState.level === 'on' ? 'ok' : ''}" id="push-status">${escapeHtml(pushState.text)}</p>
+      <div class="settings-actions">
+        <button class="btn btn-ghost btn-sm" type="button" data-action="enable-push">Activer</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="test-push">Tester</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="disable-push">Désactiver</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="install-guide">Écran d’accueil</button>
+      </div>
     </section>
 
     <section class="card" id="settings-data" style="margin-top:16px">
@@ -172,6 +184,10 @@ export function mountSettings(root) {
     if (action === 'enable-advanced') { setSettings({ simpleMode: false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); return; }
     if (action === 'request-notifications') { await requestNotificationPermission(); return; }
     if (action === 'open-onboarding') { openOnboarding(); return; }
+    if (action === 'install-guide') { openInstallGuide(); return; }
+    if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
+    if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }
+    if (action === 'test-push') { try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
     if (action === 'install-pwa') {
       if (!canInstall()) { toast(installHint(), 'info', 6000); return; }
       const choice = await promptInstall();

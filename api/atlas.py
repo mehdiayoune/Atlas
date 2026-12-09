@@ -1,0 +1,482 @@
+"""Atlas API - Vercel Python function, sans compte utilisateur.
+
+Actions (query `?action=`):
+  config   GET  -> clé publique VAPID
+  health   GET  -> {ok}
+  sync     POST -> enregistre rappels, URL d'emploi du temps et abonnement push
+  disable  POST -> supprime l'abonnement push
+  feed     GET  -> dernier ICS rafraîchi par le cron
+  test     POST -> envoie une notification de test
+  cron     GET  -> rafraîchit les emplois du temps + envoie les rappels dus
+
+Stockage : Upstash Redis REST (offre gratuite), via urllib uniquement.
+Push : Web Push (RFC 8291) + VAPID ES256, avec la bibliothèque `cryptography`.
+Aucune donnée n'est lisible sans le secret de l'appareil (jamais stocké en clair).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import socket
+import struct
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+MAX_BODY = 256 * 1024
+MAX_REMINDERS = 200
+MAX_FEED_BYTES = 2 * 1024 * 1024
+DEVICE_TTL_DAYS = 180
+
+
+# ---------- utilitaires ----------
+def env(name: str, default: str = '') -> str:
+    return os.environ.get(name, default) or default
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).isoformat()
+
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode()
+
+
+def b64url_decode(value: str) -> bytes:
+    s = str(value or '').strip()
+    s += '=' * ((4 - len(s) % 4) % 4)
+    return base64.urlsafe_b64decode(s)
+
+
+# ---------- stockage (Upstash REST) ----------
+def redis(*args):
+    url = env('ATLAS_REDIS_URL')
+    token = env('ATLAS_REDIS_TOKEN')
+    if not url or not token:
+        raise RuntimeError('Stockage non configuré')
+    req = urllib.request.Request(
+        url.rstrip('/'),
+        data=json.dumps(list(args)).encode(),
+        method='POST',
+        headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'},
+    )
+    with urllib.request.urlopen(req, timeout=8) as response:
+        payload = json.loads(response.read().decode() or '{}')
+    if payload.get('error'):
+        raise RuntimeError(str(payload['error']))
+    return payload.get('result')
+
+
+def device_key(device_id: str) -> str:
+    return f'atlas:dev:{device_id}'
+
+
+def load_device(device_id: str):
+    raw = redis('GET', device_key(device_id))
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except Exception:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def save_device(device: dict) -> None:
+    device['updatedAt'] = iso(now_utc())
+    redis('SET', device_key(device['id']), json.dumps(device, ensure_ascii=False, separators=(',', ':')))
+    redis('EXPIRE', device_key(device['id']), DEVICE_TTL_DAYS * 86400)
+    redis('SADD', 'atlas:devices', device['id'])
+
+
+# ---------- auth appareil ----------
+def authenticate(handler):
+    header = handler.headers.get('Authorization', '')
+    if not header.startswith('Bearer '):
+        return None
+    token = header[7:].strip()
+    device_id, _, secret = token.partition('.')
+    if not device_id or not secret or len(secret) < 16:
+        return None
+    device = load_device(device_id)
+    if not device:
+        return None
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    if not hmac.compare_digest(digest, str(device.get('secretHash', ''))):
+        return None
+    return device
+
+
+def cron_authorized(handler) -> bool:
+    expected = env('ATLAS_CRON_SECRET')
+    if not expected:
+        return False
+    header = handler.headers.get('Authorization', '')
+    supplied = header[7:].strip() if header.startswith('Bearer ') else ''
+    return bool(supplied) and hmac.compare_digest(supplied, expected)
+
+
+# ---------- validation ----------
+def clean_reminders(items) -> list:
+    out, seen = [], set()
+    for item in (items or [])[:MAX_REMINDERS]:
+        if not isinstance(item, dict):
+            continue
+        rid = str(item.get('id') or '')[:80]
+        if not rid or rid in seen:
+            continue
+        try:
+            at = datetime.fromisoformat(str(item.get('at') or '').replace('Z', '+00:00'))
+        except Exception:
+            continue
+        seen.add(rid)
+        out.append({
+            'id': rid,
+            'title': str(item.get('title') or 'Rappel')[:180],
+            'message': str(item.get('message') or '')[:500],
+            'at': iso(at),
+            'repeat': str(item.get('repeat') or 'none')[:20],
+            'enabled': item.get('enabled', True) is not False,
+        })
+    return out
+
+
+def validate_feed_url(url: str) -> str:
+    raw = str(url or '').strip()
+    if len(raw) > 2048:
+        raise ValueError('Lien trop long')
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme != 'https' or not parsed.hostname:
+        raise ValueError('Seuls les liens https publics sont acceptés')
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, 443, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise ValueError('Hôte introuvable')
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if not address.is_global:
+            raise ValueError('Adresse non publique refusée')
+    return parsed.geturl()
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_feed_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_feed(url: str) -> str:
+    validate_feed_url(url)
+    opener = urllib.request.build_opener(_SafeRedirect)
+    request = urllib.request.Request(url, headers={
+        'User-Agent': 'Atlas/1.0 (+emploi du temps personnel)',
+        'Accept': 'text/calendar, text/plain, */*',
+    })
+    with opener.open(request, timeout=12) as response:
+        data = response.read(MAX_FEED_BYTES + 1)
+    if len(data) > MAX_FEED_BYTES:
+        raise ValueError('Fichier trop gros')
+    text = data.decode('utf-8', 'replace')
+    if 'BEGIN:VCALENDAR' not in text.upper():
+        raise ValueError('Le lien ne renvoie pas un calendrier ICS')
+    return text
+
+
+# ---------- Web Push ----------
+def _vapid_private():
+    raw = b64url_decode(env('ATLAS_VAPID_PRIVATE'))
+    if len(raw) != 32:
+        raise RuntimeError('Clé VAPID privée invalide')
+    return ec.derive_private_key(int.from_bytes(raw, 'big'), ec.SECP256R1())
+
+
+def vapid_public_key() -> str:
+    private = _vapid_private()
+    return b64url(private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))
+
+
+def vapid_authorization(endpoint: str) -> str:
+    private = _vapid_private()
+    public = vapid_public_key()
+    origin = urllib.parse.urlparse(endpoint)
+    aud = f'{origin.scheme}://{origin.netloc}'
+    header = b64url(json.dumps({'typ': 'JWT', 'alg': 'ES256'}, separators=(',', ':')).encode())
+    payload = b64url(json.dumps({'aud': aud, 'exp': int(time.time()) + 12 * 3600, 'sub': env('ATLAS_VAPID_SUBJECT', 'mailto:atlas@localhost')}, separators=(',', ':')).encode())
+    signing_input = f'{header}.{payload}'.encode()
+    der = private.sign(signing_input, ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    signature = b64url(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))
+    return f'vapid t={header}.{payload}.{signature}, k={public}'
+
+
+def encrypt_payload(subscription: dict, payload: bytes):
+    """Chiffre selon RFC 8291 (aes128gcm). Renvoie (body, headers)."""
+    keys = subscription.get('keys') or {}
+    ua_public_bytes = b64url_decode(keys.get('p256dh', ''))
+    auth_secret = b64url_decode(keys.get('auth', ''))
+    if len(ua_public_bytes) != 65 or len(auth_secret) < 16:
+        raise ValueError('Abonnement push invalide')
+    ua_public = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), ua_public_bytes)
+    as_private = ec.generate_private_key(ec.SECP256R1())
+    as_public = as_private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    shared = as_private.exchange(ec.ECDH(), ua_public)
+    ikm = HKDF(algorithm=hashes.SHA256(), length=32, salt=auth_secret, info=b'WebPush: info\x00' + ua_public_bytes + as_public).derive(shared)
+    salt = os.urandom(16)
+    cek = HKDF(algorithm=hashes.SHA256(), length=16, salt=salt, info=b'Content-Encoding: aes128gcm\x00').derive(ikm)
+    nonce = HKDF(algorithm=hashes.SHA256(), length=12, salt=salt, info=b'Content-Encoding: nonce\x00').derive(ikm)
+    ciphertext = AESGCM(cek).encrypt(nonce, payload + b'\x02', None)
+    body = salt + struct.pack('!I', 4096) + bytes([len(as_public)]) + as_public + ciphertext
+    headers = {
+        'Authorization': vapid_authorization(subscription['endpoint']),
+        'Content-Encoding': 'aes128gcm',
+        'Content-Type': 'application/octet-stream',
+        'TTL': '86400',
+        'Urgency': 'normal',
+    }
+    return body, headers
+
+
+def send_push(subscription: dict, payload: dict) -> bool:
+    if not subscription or not subscription.get('endpoint'):
+        return False
+    data = json.dumps(payload, ensure_ascii=False).encode()
+    body, headers = encrypt_payload(subscription, data)
+    request = urllib.request.Request(subscription['endpoint'], data=body, method='POST', headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return 200 <= response.status < 300
+    except Exception:
+        return False
+
+
+# ---------- récurrence des rappels ----------
+def next_repeat(at_iso: str, repeat: str) -> str:
+    try:
+        at = datetime.fromisoformat(at_iso.replace('Z', '+00:00'))
+    except Exception:
+        return at_iso
+    if repeat == 'daily':
+        at += timedelta(days=1)
+    elif repeat == 'weekly':
+        at += timedelta(days=7)
+    elif repeat == 'monthly':
+        month = at.month + 1
+        year = at.year + (1 if month > 12 else 0)
+        month = 1 if month > 12 else month
+        import calendar
+        day = min(at.day, calendar.monthrange(year, month)[1])
+        at = at.replace(year=year, month=month, day=day)
+    elif repeat == 'yearly':
+        import calendar
+        day = min(at.day, calendar.monthrange(at.year + 1, at.month)[1])
+        at = at.replace(year=at.year + 1, day=day)
+    elif repeat == 'weekdays':
+        at += timedelta(days=1)
+        while at.weekday() >= 5:
+            at += timedelta(days=1)
+    else:
+        return ''
+    return iso(at)
+
+
+# ---------- actions ----------
+def parse_body(handler) -> dict:
+    length = int(handler.headers.get('Content-Length') or 0)
+    if length <= 0:
+        return {}
+    if length > MAX_BODY:
+        raise ValueError('Requête trop grosse')
+    raw = handler.rfile.read(length)
+    value = json.loads(raw.decode() or '{}')
+    if not isinstance(value, dict):
+        raise ValueError('JSON objet attendu')
+    return value
+
+
+def do_sync(handler):
+    device = authenticate(handler)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    body = parse_body(handler)
+    old_reminders = {r.get('id'): r for r in device.get('reminders', [])}
+    sent = device.get('sent') or {}
+    incoming = clean_reminders(body.get('reminders'))
+    for reminder in incoming:
+        previous = old_reminders.get(reminder['id'])
+        if previous and previous.get('at') != reminder['at'] and sent.get(f"{reminder['id']}@{reminder['at']}"):
+            if str(previous.get('at', '')) > reminder['at']:
+                reminder['at'] = previous['at']
+    device['reminders'] = incoming
+    if 'feedUrl' in body:
+        feed = str(body.get('feedUrl') or '').strip()
+        device['feedUrl'] = validate_feed_url(feed) if feed else ''
+        if not feed:
+            device['feedText'] = ''
+            device['feedUpdatedAt'] = ''
+    if 'push' in body:
+        push = body.get('push')
+        if push is None:
+            device['push'] = None
+        elif isinstance(push, dict) and str(push.get('endpoint', '')).startswith('https://') and isinstance(push.get('keys'), dict):
+            device['push'] = {'endpoint': push['endpoint'][:2048], 'keys': {'p256dh': str(push['keys'].get('p256dh', ''))[:256], 'auth': str(push['keys'].get('auth', ''))[:64]}}
+        else:
+            return 400, {'error': 'Abonnement push invalide'}
+    save_device(device)
+    return 200, {'ok': True, 'feedUpdatedAt': device.get('feedUpdatedAt') or '', 'push': bool(device.get('push')), 'reminders': len(device['reminders'])}
+
+
+def do_disable(handler):
+    device = authenticate(handler)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    device['push'] = None
+    save_device(device)
+    return 200, {'ok': True}
+
+
+def do_feed(handler):
+    device = authenticate(handler)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    return 200, {'url': device.get('feedUrl') or '', 'updatedAt': device.get('feedUpdatedAt') or '', 'text': device.get('feedText') or ''}
+
+
+def do_test(handler):
+    device = authenticate(handler)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '/briefing', 'tag': 'atlas-test'})
+    return 200, {'ok': ok}
+
+
+def do_cron(handler):
+    if not cron_authorized(handler):
+        return 401, {'error': 'Cron non autorisé'}
+    now = now_utc()
+    ids = redis('SMEMBERS', 'atlas:devices') or []
+    summary = {'devices': 0, 'feeds': 0, 'pushed': 0, 'removed': 0}
+    for device_id in ids[:1000]:
+        device = load_device(device_id)
+        if not device:
+            redis('SREM', 'atlas:devices', device_id)
+            summary['removed'] += 1
+            continue
+        summary['devices'] += 1
+        changed = False
+
+        feed_url = device.get('feedUrl') or ''
+        if feed_url:
+            last = device.get('feedUpdatedAt') or ''
+            try:
+                last_dt = datetime.fromisoformat(last) if last else None
+            except Exception:
+                last_dt = None
+            if not last_dt or (now - last_dt) > timedelta(hours=6):
+                try:
+                    device['feedText'] = fetch_feed(feed_url)
+                    device['feedUpdatedAt'] = iso(now)
+                    changed = True
+                    summary['feeds'] += 1
+                except Exception:
+                    device['feedError'] = iso(now)
+
+        sent = device.setdefault('sent', {})
+        for reminder in device.get('reminders', []):
+            if not reminder.get('enabled'):
+                continue
+            try:
+                at = datetime.fromisoformat(reminder['at'])
+            except Exception:
+                continue
+            if at > now or at < now - timedelta(hours=24):
+                continue
+            sent_key = f"{reminder['id']}@{reminder['at']}"
+            if sent.get(sent_key):
+                continue
+            pushed = send_push(device.get('push'), {'title': reminder.get('title') or 'Rappel', 'message': reminder.get('message') or 'C’est l’heure.', 'url': '/reminders', 'tag': f"atlas-{reminder['id']}"})
+            sent[sent_key] = iso(now)
+            if pushed:
+                summary['pushed'] += 1
+            nxt = next_repeat(reminder['at'], reminder.get('repeat') or 'none')
+            if nxt:
+                reminder['at'] = nxt
+            else:
+                reminder['enabled'] = False
+            changed = True
+
+        if len(sent) > 300:
+            for key in list(sent)[:len(sent) - 300]:
+                sent.pop(key, None)
+        if changed:
+            save_device(device)
+    return 200, summary
+
+
+def route(method: str, action: str, handler):
+    if not action:
+        # Appel direct de Vercel Cron (/api/atlas) : seulement avec le secret.
+        return do_cron(handler) if cron_authorized(handler) else (400, {'error': 'Action inconnue'})
+    if action == 'config':
+        try:
+            return 200, {'vapidPublicKey': vapid_public_key(), 'push': True}
+        except Exception:
+            return 200, {'vapidPublicKey': '', 'push': False}
+    if action == 'health':
+        return 200, {'ok': True}
+    if action == 'sync' and method == 'POST':
+        return do_sync(handler)
+    if action == 'disable' and method == 'POST':
+        return do_disable(handler)
+    if action == 'feed' and method == 'GET':
+        return do_feed(handler)
+    if action == 'test' and method == 'POST':
+        return do_test(handler)
+    if action == 'cron':
+        return do_cron(handler)
+    return 404, {'error': 'Action inconnue'}
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self._handle('GET')
+
+    def do_POST(self):
+        self._handle('POST')
+
+    def _handle(self, method):
+        try:
+            parsed = urllib.parse.urlparse(self.path)
+            query = urllib.parse.parse_qs(parsed.query)
+            action = (query.get('action') or [''])[0]
+            status, payload = route(method, action, self)
+        except ValueError as exc:
+            status, payload = 400, {'error': str(exc)}
+        except Exception as exc:  # ne jamais fuiter de secret dans la réponse
+            print('atlas api error:', type(exc).__name__, exc)
+            status, payload = 500, {'error': 'Erreur serveur'}
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        return
