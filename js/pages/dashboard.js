@@ -15,6 +15,7 @@ import { loadSampleData } from '../seed.js';
 import { parseQuickTask } from '../quickParse.js';
 import { renderBriefingStrip } from '../briefing.js';
 import { openTour } from '../tour.js';
+import { expandEventDates } from '../events.js';
 
 function renderDailyCommitment(s, { top3 = [], fresh = false } = {}) {
   const today = todayStr();
@@ -507,7 +508,10 @@ export function renderDashboard() {
 
   const recentActivity = [...s.activities].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
 
-  const nextEvents = [...s.events].filter((e) => e.date >= today).sort((a, b) => (a.date + (a.startTime || '')).localeCompare(b.date + (b.startTime || ''))).slice(0, 5);
+  const nextEvents = s.events
+    .flatMap((e) => expandEventDates(e, { from: today, to: addDays(today, 30), max: 6 }).map((date) => ({ ...e, date })))
+    .sort((a, b) => (a.date + (a.startTime || '')).localeCompare(b.date + (b.startTime || '')))
+    .slice(0, 5);
   const isFresh = !s.projects.length && !s.tasks.length && !s.habits.length && !s.journal.length && !s.notes.length && !s.goals.length;
 
   return `

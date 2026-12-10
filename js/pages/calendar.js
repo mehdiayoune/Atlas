@@ -2,6 +2,7 @@
 import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, formatDateShortFr, formatISODate, startOfWeek, FR_DAYS_SHORT, FR_DAYS, FR_MONTHS, pickColor, readFileAsText } from '../core.js';
 import { parsePlan, describePlan, planConfidence } from '../planParse.js';
 import { askAssistant } from '../assistant.js';
+import { expandEventDates } from '../events.js';
 import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed } from '../store.js';
 import { icon } from '../icons.js';
 import { emptyState, openModal, field, input, textarea, select, toast, formData, confirmDialog, toastUndo } from '../components.js';
@@ -13,44 +14,6 @@ import { parseICS } from '../ics.js';
 // Un seul index par rendu de calendrier, au lieu de refiltrer toutes les données pour chaque jour.
 let calendarItemsIndex = null;
 let calendarEventIndex = null;
-
-// Étend une série (quotidienne, hebdo, mensuelle…) sur une fenêtre raisonnable.
-function expandEventDates(event, horizonMonths = 18) {
-  const repeat = event.repeat || 'none';
-  if (!event.date) return [];
-  if (repeat === 'none') return [event.date];
-  const today = todayStr();
-  const rangeStart = addDays(today, -120);
-  const limit = addMonths(today, horizonMonths);
-  if (repeat === 'weekly' && Array.isArray(event.repeatDays) && event.repeatDays.length) {
-    // Plusieurs jours par semaine : « samedi et dimanche ».
-    const dates = [];
-    let cursor = startOfWeek(event.date < rangeStart ? rangeStart : event.date);
-    let guard = 0;
-    while (cursor <= limit && guard++ < 600) {
-      for (let i = 0; i < 7; i++) {
-        const day = addDays(cursor, i);
-        if (day < event.date) continue;
-        if (event.repeatDays.includes(new Date(day + 'T12:00:00').getDay())) dates.push(day);
-      }
-      cursor = addDays(cursor, 7);
-    }
-    return dates;
-  }
-  const advance = (d) => {
-    if (repeat === 'daily') return addDays(d, 1);
-    if (repeat === 'weekdays') { let x = addDays(d, 1); while ([0, 6].includes(new Date(x + 'T12:00:00').getDay())) x = addDays(x, 1); return x; }
-    if (repeat === 'weekly') return addDays(d, 7);
-    if (repeat === 'monthly') return addMonths(d, 1);
-    if (repeat === 'yearly') { const dt = new Date(d + 'T12:00:00'); dt.setFullYear(dt.getFullYear() + 1); return formatISODate(dt); }
-    return '';
-  };
-  let cursor = event.date; let guard = 0;
-  while (cursor && cursor < rangeStart && guard++ < 4000) cursor = advance(cursor);
-  const dates = [];
-  while (cursor && cursor <= limit && guard++ < 6000) { dates.push(cursor); cursor = advance(cursor); }
-  return dates;
-}
 
 function eventsForDate(date) {
   if (calendarEventIndex) return calendarEventIndex.get(date) || [];

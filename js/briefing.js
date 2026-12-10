@@ -3,6 +3,7 @@
 import { escapeHtml, todayStr, addDays, formatDateFr, formatDateShortFr, formatMinutes } from './core.js';
 import { getState, toggleHabitDay, updateTask, isScheduled, isHabitDone, habitDayCount } from './store.js';
 import { navigate } from './router.js';
+import { eventOccurrencesOn } from './events.js';
 
 const PRIORITY_WEIGHT = { urgent: 4, high: 3, medium: 2, low: 1 };
 const RESURFACE_KEY = 'atlas-resurface-v1';
@@ -58,7 +59,7 @@ function pickNextAction(s, today = todayStr()) {
 
 function scheduleForDay(s, date) {
   const items = [];
-  for (const e of s.events.filter((x) => x.date === date)) items.push({ kind: 'event', id: e.id, title: e.title || 'Événement', time: e.startTime || '', endTime: e.endTime || '', color: e.color });
+  for (const e of eventOccurrencesOn(s.events, date)) items.push({ kind: 'event', id: e.id, title: e.title || 'Événement', time: e.startTime || '', endTime: e.endTime || '', color: e.color });
   for (const t of s.tasks.filter((x) => x.status !== 'done' && (x.dueDate === date || x.scheduledDate === date))) items.push({ kind: 'task', id: t.id, title: t.title || 'Tâche', time: '', endTime: '', color: t.status === 'doing' ? 'var(--info)' : 'var(--accent)' });
   return items.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
@@ -83,7 +84,7 @@ export function buildBriefing(s = getState(), now = new Date()) {
   const doneToday = s.tasks.filter((t) => t.completedAt && todayStr(new Date(t.completedAt)) === today).length;
   const journalToday = s.journal.some((j) => j.date === today && (((j.content || '').trim()) || ((j.title || '').trim())));
   const tomorrow = addDays(today, 1);
-  const tomorrowItems = [...s.events.filter((e) => e.date === tomorrow).map((e) => ({ kind: 'event', title: e.title, time: e.startTime || '' })), ...s.tasks.filter((t) => t.status !== 'done' && (t.dueDate === tomorrow || t.scheduledDate === tomorrow)).map((t) => ({ kind: 'task', title: t.title, time: '' }))];
+  const tomorrowItems = [...eventOccurrencesOn(s.events, tomorrow).map((e) => ({ kind: 'event', title: e.title, time: e.startTime || '' })), ...s.tasks.filter((t) => t.status !== 'done' && (t.dueDate === tomorrow || t.scheduledDate === tomorrow)).map((t) => ({ kind: 'task', title: t.title, time: '' }))];
   const journalPrompt = journalToday ? 'Tu as déjà écrit aujourd’hui. Ajoute une ligne si quelque chose a changé.' : period === 'evening' ? 'Qu’est-ce qui a avancé ? Qu’est-ce que tu gardes pour demain ?' : 'Qu’est-ce que tu veux retenir de la journée ?';
   const focusToday = s.focusSessions.filter((f) => todayStr(new Date(f.startedAt)) === today && !['short-break', 'long-break'].includes(f.type)).reduce((sum, f) => sum + (Number(f.durationMinutes) || 0), 0);
 
