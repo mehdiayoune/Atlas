@@ -43,6 +43,59 @@ const timer = {
 };
 
 let currentPageRoot = null;
+let restoredExpired = null;
+let visibilityWired = false;
+let persistSoonTimer = null;
+const TIMER_KEY = 'atlas-focus-v1';
+
+function persistSoon() { clearTimeout(persistSoonTimer); persistSoonTimer = setTimeout(persistTimer, 400); }
+
+function persistTimer() {
+  if (timer.running && timer.endAt) timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+  try {
+    localStorage.setItem(TIMER_KEY, JSON.stringify({
+      mode: timer.mode, total: timer.total, remaining: timer.remaining, running: timer.running, endAt: timer.endAt,
+      sessionStartedAt: timer.sessionStartedAt?.toISOString?.() || null,
+      intention: timer.intention, outcome: timer.outcome, interruptions: timer.interruptions,
+      taskId: timer.taskId, projectId: timer.projectId, note: timer.note, completedCycles: timer.completedCycles,
+    }));
+  } catch { /* noop */ }
+}
+
+function restoreTimer() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null'); } catch { data = null; }
+  if (!data || !MODES.some((m) => m.key === data.mode)) return;
+  timer.mode = data.mode;
+  timer.total = clampNum(Number(data.total) || minutesFor(data.mode) * 60, 60, 240 * 60);
+  timer.remaining = clampNum(Number(data.remaining) || timer.total, 0, timer.total);
+  timer.intention = data.intention || '';
+  timer.outcome = data.outcome || '';
+  timer.interruptions = Array.isArray(data.interruptions) ? data.interruptions : [];
+  timer.taskId = data.taskId || '';
+  timer.projectId = data.projectId || '';
+  timer.note = data.note || '';
+  timer.completedCycles = Number(data.completedCycles) || 0;
+  timer.sessionStartedAt = data.sessionStartedAt ? new Date(data.sessionStartedAt) : null;
+  if (data.running && data.endAt) {
+    const endAt = Number(data.endAt);
+    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    if (left > 0) { timer.endAt = endAt; timer.running = true; timer.remaining = left; }
+    else {
+      // La session s’est terminée pendant l’absence : on l’enregistrera à la prochaine ouverture de Focus.
+      restoredExpired = {
+        mode: data.mode, total: timer.total,
+        startedAt: timer.sessionStartedAt?.toISOString() || new Date(endAt - timer.total * 1000).toISOString(),
+        endedAt: new Date(endAt).toISOString(),
+        intention: timer.intention, outcome: timer.outcome, interruptions: [...timer.interruptions],
+        taskId: timer.taskId, projectId: timer.projectId, note: timer.note,
+      };
+      timer.running = false; timer.endAt = null; timer.remaining = timer.total; timer.sessionStartedAt = null;
+    }
+  }
+}
+
+restoreTimer();
 
 function renderTimerDisplay() {
   if (!currentPageRoot) return;
@@ -73,12 +126,13 @@ function start() {
   timer.running = true;
   clearInterval(timer.interval);
   timer.interval = setInterval(tick, 250);
+  persistTimer();
   renderTimerDisplay(); renderFocusContent();
 }
 
 function pause() {
   if (timer.running && timer.endAt) timer.remaining = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
-  timer.running = false; timer.endAt = null; clearInterval(timer.interval); renderTimerDisplay(); renderFocusContent();
+  timer.running = false; timer.endAt = null; clearInterval(timer.interval); persistTimer(); renderTimerDisplay(); renderFocusContent();
 }
 
 function recordAbandonedSession() {
@@ -91,6 +145,7 @@ function resetTimer() {
   recordAbandonedSession(); timer.running = false; clearInterval(timer.interval); timer.endAt = null;
   timer.remaining = timer.total; timer.sessionStartedAt = null; timer.interruptions = []; // pas d’outcome auto-supprimé si on revient ; on le vide après capture ? non, on le vide pour la prochaine session
   timer.outcome = '';
+  persistTimer();
   renderTimerDisplay(); renderFocusContent();
 }
 
@@ -166,6 +221,7 @@ function setMode(key, minutes = null) {
   timer.mode = key;
   const mins = minutes != null ? clampNum(minutes, 1, 240) : minutesFor(key);
   timer.total = mins * 60; timer.remaining = timer.total; timer.sessionStartedAt = null;
+  persistTimer();
   renderFocusContent();
 }
 
@@ -305,6 +361,28 @@ function truncateStr(s, n) { const str = String(s || ''); return str.length > n 
 
 export function mountFocus(root, params = {}, query = {}) {
   currentPageRoot = root.querySelector('.focus-page') || root;
+  if (restoredExpired) {
+    const expired = restoredExpired;
+    restoredExpired = null;
+    timer.completedCycles += 1;
+    timer.mode = timer.completedCycles % longBreakEvery() === 0 ? 'long' : 'short';
+    timer.total = minutesFor(timer.mode) * 60;
+    timer.remaining = timer.total;
+    const minutes = Math.max(1, Math.round(expired.total / 60));
+    addFocusSession({
+      startedAt: expired.startedAt, endedAt: expired.endedAt, durationMinutes: minutes,
+      actualDurationMinutes: minutes, intendedDurationMinutes: minutes, type: modeOf(expired.mode).sessionType, status: 'completed',
+      taskId: expired.taskId, projectId: expired.projectId, note: expired.note, intention: expired.intention, outcome: expired.outcome, interruptions: expired.interruptions,
+    });
+    persistTimer();
+    setTimeout(() => toast('Session terminée pendant ton absence : enregistrée.', 'success'), 120);
+    return; // addFocusSession a déjà relancé le rendu
+  }
+  if (timer.running && !timer.interval) timer.interval = setInterval(tick, 250);
+  if (!visibilityWired) {
+    visibilityWired = true;
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistTimer(); });
+  }
   // synchroniser la durée du mode si le timer est intact
   if (!timer.running && !timer.sessionStartedAt && timer.remaining === timer.total) {
     const expected = minutesFor(timer.mode) * 60;
@@ -313,11 +391,11 @@ export function mountFocus(root, params = {}, query = {}) {
   // render() a re-rendu le DOM ; re-injecter les valeurs timer dans les champs session
   renderTimerDisplay();
 
-  root.querySelector('#focus-task')?.addEventListener('change', (e) => { timer.taskId = e.target.value; const t = e.target.value ? getTask(e.target.value) : null; if (t?.projectId) { timer.projectId = t.projectId; const ps = root.querySelector('#focus-project'); if (ps) ps.value = t.projectId; } });
-  root.querySelector('#focus-project')?.addEventListener('change', (e) => { timer.projectId = e.target.value; });
-  root.querySelector('#focus-note')?.addEventListener('input', (e) => { timer.note = e.target.value; });
-  root.querySelector('#focus-intention')?.addEventListener('input', (e) => { timer.intention = e.target.value; });
-  root.querySelector('#focus-outcome')?.addEventListener('input', (e) => { timer.outcome = e.target.value; });
+  root.querySelector('#focus-task')?.addEventListener('change', (e) => { timer.taskId = e.target.value; const t = e.target.value ? getTask(e.target.value) : null; if (t?.projectId) { timer.projectId = t.projectId; const ps = root.querySelector('#focus-project'); if (ps) ps.value = t.projectId; } persistSoon(); });
+  root.querySelector('#focus-project')?.addEventListener('change', (e) => { timer.projectId = e.target.value; persistSoon(); });
+  root.querySelector('#focus-note')?.addEventListener('input', (e) => { timer.note = e.target.value; persistSoon(); });
+  root.querySelector('#focus-intention')?.addEventListener('input', (e) => { timer.intention = e.target.value; persistSoon(); });
+  root.querySelector('#focus-outcome')?.addEventListener('input', (e) => { timer.outcome = e.target.value; persistSoon(); });
 
   // Réglages Pomodoro persistants
   function bindNumber(selector, key, min, max, onChange = null) {
@@ -353,7 +431,7 @@ export function mountFocus(root, params = {}, query = {}) {
     else if (action === 'pause') pause();
     else if (action === 'reset') resetTimer();
     else if (action === 'skip') skip();
-    else if (action === 'add-interruption') { const input = root.querySelector('#focus-interruption'); const kind = root.querySelector('#focus-interruption-kind')?.value || 'internal'; const note = (input?.value || '').trim(); if (note) { timer.interruptions.push({ id: `int_${Date.now().toString(36)}`, at: new Date().toISOString(), note, kind }); if (input) input.value = ''; renderFocusContent(); } }
+    else if (action === 'add-interruption') { const input = root.querySelector('#focus-interruption'); const kind = root.querySelector('#focus-interruption-kind')?.value || 'internal'; const note = (input?.value || '').trim(); if (note) { timer.interruptions.push({ id: `int_${Date.now().toString(36)}`, at: new Date().toISOString(), note, kind }); if (input) input.value = ''; persistTimer(); renderFocusContent(); } }
     else if (action === 'fullscreen') {
       // Cibler un conteneur stable : #content est remplacé à chaque rendu, ce qui annulait le plein écran.
       const target = document.querySelector('.main') || root;
