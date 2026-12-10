@@ -782,7 +782,18 @@ summary { transition: color .15s var(--ease); }
 details[open] > summary { color: var(--text); }
 
 /* Cibles tactiles confortables (sans élargir la barre du haut). */
+/* Mobile : éviter que le clavier et la barre du bas se superposent, et que les contenus débordent. */
+body:has(input:focus, textarea:focus, select:focus) .mobile-bottom-nav { display: none !important; }
+@media (max-width: 900px) {
+  .modal { max-height: 88dvh; }
+  .modal-body, .palette-list { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .markdown-body table { display: block; overflow-x: auto; }
+  .markdown-body { overflow-wrap: anywhere; }
+  .task-title, .note-excerpt, .event-body, .reminder-title, .activity-msg, .project-desc { overflow-wrap: anywhere; }
+}
+
 @media (pointer: coarse) {
+  * { -webkit-tap-highlight-color: transparent; }
   .content .icon-btn { min-width: 40px; min-height: 40px; }
   .content .btn-sm { min-height: 38px; }
   .chip-btn { min-height: 34px; }
