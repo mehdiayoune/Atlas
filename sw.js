@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v110';
+const CACHE = 'atlas-shell-v113';
 const SHELL = [
   './',
   './index.html',
@@ -72,9 +72,8 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const reminderId = data.reminderId || data.id || '';
-  const rawUrl = data.url || '#/reminders';
-  // Les anciennes notifications peuvent contenir « /reminders » : on le ramène vers la route hash.
-  const url = rawUrl.startsWith('/') ? '#' + rawUrl : rawUrl;
+  // URL propre ; les anciennes notifications « #/reminders » restent acceptées par le routeur.
+  const url = data.url || '/reminders';
   const action = event.action || 'open';
 
   event.waitUntil((async () => {
@@ -97,7 +96,7 @@ self.addEventListener('notificationclick', (event) => {
 // Web Push (fonctionne si un backend envoie un push ; non utilisé par la version locale)
 self.addEventListener('push', (event) => {
   let data = {}; try { data = event.data?.json?.() || { title: event.data?.text?.() || 'Rappel Atlas' }; } catch { data = { title: event.data?.text?.() || 'Rappel Atlas' }; }
-  const title = data.title || 'Rappel Atlas'; const options = { body: data.message || data.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: data.tag || `atlas-push-${Date.now()}`, data: { url: data.url || '#/reminders', reminderId: data.reminderId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Reporter 10 min' }] };
+  const title = data.title || 'Rappel Atlas'; const options = { body: data.message || data.body || '', icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: data.tag || `atlas-push-${Date.now()}`, data: { url: data.url || '/reminders', reminderId: data.reminderId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Reporter 10 min' }] };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 

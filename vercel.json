@@ -4,6 +4,9 @@
     { "path": "/api/atlas", "schedule": "0 8 * * *" },
     { "path": "/api/atlas", "schedule": "0 18 * * *" }
   ],
+  "rewrites": [
+    { "source": "/:path((?!api/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

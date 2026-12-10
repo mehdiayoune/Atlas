@@ -312,7 +312,7 @@ def push_payload(reminder: dict, stage: int = 0) -> dict:
     return {
         'title': f"{reminder.get('title') or 'Rappel'}{suffix}",
         'message': reminder.get('message') or 'C’est l’heure.',
-        'url': '#/reminders',  # route hash de l’app, pas une URL serveur
+        'url': '/reminders',  # route de l’app, pas une URL serveur
         'tag': f"atlas-reminder-{reminder.get('id')}",  # même tag que le client
         'reminderId': reminder.get('id') or '',
     }
@@ -1081,7 +1081,7 @@ def do_test(handler):
         return 401, {'error': 'Appareil non reconnu'}
     ok = False
     try:
-        ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '#/briefing', 'tag': 'atlas-reminder-test', 'reminderId': 'test'})
+        ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '/briefing', 'tag': 'atlas-reminder-test', 'reminderId': 'test'})
     except PushGone:
         device['push'] = None
         save_device(device)

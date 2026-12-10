@@ -205,9 +205,9 @@ export async function requestNotificationPermission() {
 export async function showBrowserNotification(r) {
   const s = getState(); if (!s.settings.remindersEnabled || !s.settings.browserNotifications) return; if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const title = r.title || 'Rappel Atlas'; const body = r.message || ''; const url = '#' + reminderTargetPath(r); const tag = `atlas-reminder-${r.id || 'reminder'}`;
-  const options = { body, icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag, renotify: true, data: { url, reminderId: r.id || '', targetType: r.targetType || '', targetId: r.targetId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Reporter 10 min' }, { action: 'done', title: 'Fait' }] };
+  const options = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag, renotify: true, data: { url, reminderId: r.id || '', targetType: r.targetType || '', targetId: r.targetId || '' }, actions: [{ action: 'open', title: 'Ouvrir' }, { action: 'snooze-10', title: 'Reporter 10 min' }, { action: 'done', title: 'Fait' }] };
   try { if (navigator.serviceWorker?.ready) { const reg = await navigator.serviceWorker.ready; if (reg.showNotification) { await reg.showNotification(title, options); return; } } } catch { /* fallback */ }
-  try { const n = new Notification(title, { body, icon: './icons/icon-192.png', tag }); n.onclick = () => { window.focus(); location.hash = url.replace(/^#/, '#'); n.close(); }; } catch { /* noop */ }
+  try { const n = new Notification(title, { body, icon: '/icons/icon-192.png', tag }); n.onclick = () => { window.focus(); location.hash = url; n.close(); }; } catch { /* noop */ }
 }
 
 // Optionnel : Notification Triggers (non standard) si le navigateur le supporte

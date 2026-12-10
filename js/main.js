@@ -18,7 +18,7 @@ import { renderSettings, mountSettings } from './pages/settings.js';
 import { renderHelp, mountHelp } from './pages/help.js';
 
 import { renderShell, setPageTitle, setActiveNav, titleForPath, updateSidebarProfile, updateThemeToggle, updateNotificationBadge } from './layout.js';
-import { parseRoute, matchPath, navigate, setRenderer } from './router.js';
+import { parseRoute, matchPath, navigate, setRenderer, redirectLegacyHash } from './router.js';
 import { getState, setProfile, setSettings, onChange, undoLast, replaceState, STORAGE_KEY } from './store.js';
 import { escapeHtml, todayStr } from './core.js';
 import { closeAllModals, toast } from './components.js';
@@ -375,7 +375,14 @@ function boot() {
   applyTheme();
 
   setRenderer(renderCurrent);
-  window.addEventListener('hashchange', () => renderCurrent());
+  redirectLegacyHash();
+  window.addEventListener('popstate', () => renderCurrent());
+  // Compatibilité : un ancien lien (ou du code qui pose location.hash) est converti en URL propre.
+  window.addEventListener('hashchange', () => {
+    if (!location.hash.startsWith('#/')) return;
+    history.replaceState({}, '', location.hash.slice(1));
+    renderCurrent();
+  });
   document.addEventListener('keydown', onGlobalKeydown);
   document.addEventListener('pointerdown', onInteractionFeedback);
 
@@ -408,7 +415,6 @@ function boot() {
   wirePushSync();
   wireAccountSync();
 
-  if (!location.hash) location.hash = '#/';
   renderCurrent();
   // Si les notifications sont déjà activées, récupère l’emploi du temps rafraîchi par le serveur.
   setTimeout(() => { pullFeed().catch(() => {}); }, 1200);
@@ -444,7 +450,7 @@ function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', async () => {
       try {
-        const registration = await navigator.serviceWorker.register('./sw.js');
+        const registration = await navigator.serviceWorker.register('/sw.js');
         setupServiceWorkerUpdates(registration);
         await registerPeriodicSync();
       } catch (e) { console.warn('Service worker indisponible', e); }

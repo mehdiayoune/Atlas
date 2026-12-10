@@ -344,6 +344,8 @@ export async function openTour() {
 // À appeler au démarrage : le tutoriel est obligatoire une fois par appareil.
 export function maybeStartTour() {
   if (getState().settings.tourDone) return false;
+  // Ne pas détourner un lien profond (notification, partage) vers l’accueil.
+  if (location.pathname !== '/' && location.pathname !== '/index.html') return false;
   setTimeout(() => { if (!overlay) openTour(); }, 700);
   return true;
 }

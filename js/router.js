@@ -6,21 +6,23 @@ export function refresh() { renderCurrent(); }
 export function renderCurrent() { if (renderer) renderer(); }
 
 export function parseRoute() {
-  let raw = (location.hash || '').replace(/^#/, '') || '/';
-  let sectionPart = '';
-  // Dans les URLs Atlas, `#/notes/id#Section`, le second `#` appartient à la route hash.
-  const sectionIndex = raw.indexOf('#');
-  if (sectionIndex !== -1) { sectionPart = raw.slice(sectionIndex + 1); raw = raw.slice(0, sectionIndex); }
-  const [pathPart, queryPart = ''] = raw.split('?');
-  const query = {};
-  for (const [k, v] of new URLSearchParams(queryPart)) query[k] = v;
-  let path = pathPart || '/';
-  if (!path.startsWith('/')) path = '/' + path;
-  // normaliser trailing slash
+  let path = location.pathname || '/';
+  if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length) || '/';
   if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
+  const query = {};
+  for (const [k, v] of new URLSearchParams(location.search)) query[k] = v;
+  // Le fragment ne sert plus au routage : seulement aux sections d’une note (/notes/id#Section).
   let section = '';
-  if (sectionPart) { try { section = decodeURIComponent(sectionPart); } catch { section = sectionPart; } }
-  return { path, query, section };
+  const fragment = (location.hash || '').replace(/^#/, '');
+  if (fragment && !fragment.startsWith('/')) { try { section = decodeURIComponent(fragment); } catch { section = fragment; } }
+  return { path: path || '/', query, section };
+}
+
+// Anciens liens #/tasks : on les convertit en /tasks sans perdre la destination.
+export function redirectLegacyHash() {
+  if (!(location.hash || '').startsWith('#/')) return false;
+  history.replaceState({}, '', location.hash.slice(1));
+  return true;
 }
 
 export function matchPath(pattern, path) {
@@ -47,10 +49,11 @@ export function navigate(path, { replace = false, query = null } = {}) {
   let target = String(path || '/');
   if (!target.startsWith('/')) target = '/' + target;
   if (query) target += buildQuery(query);
-  const hash = '#' + target;
-  if (location.hash === hash) { renderCurrent(); return; }
-  if (replace) { location.replace(hash); renderCurrent(); }
-  else location.hash = hash; // déclenche hashchange
+  const current = location.pathname + location.search;
+  if (current === target) { renderCurrent(); return; }
+  if (replace) history.replaceState({}, '', target);
+  else history.pushState({}, '', target);
+  renderCurrent();
 }
 
 export function navigateQuery(patch = {}, baseQuery = {}) {

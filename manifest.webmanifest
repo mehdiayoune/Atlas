@@ -20,9 +20,9 @@
     { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Nouvelle tâche", "short_name": "Tâche", "url": "./#/tasks", "description": "Capturer une tâche" },
-    { "name": "Journal du jour", "short_name": "Journal", "url": "./#/journal", "description": "Écrire le journal" },
-    { "name": "Kanban", "short_name": "Kanban", "url": "./#/kanban", "description": "Organiser les tâches" },
-    { "name": "Calendrier", "short_name": "Calendrier", "url": "./#/calendar", "description": "Voir les échéances" }
+    { "name": "Nouvelle tâche", "short_name": "Tâche", "url": "./tasks", "description": "Capturer une tâche" },
+    { "name": "Journal du jour", "short_name": "Journal", "url": "./journal", "description": "Écrire le journal" },
+    { "name": "Kanban", "short_name": "Kanban", "url": "./kanban", "description": "Organiser les tâches" },
+    { "name": "Calendrier", "short_name": "Calendrier", "url": "./calendar", "description": "Voir les échéances" }
   ]
 }
