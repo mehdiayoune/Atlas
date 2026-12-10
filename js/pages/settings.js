@@ -12,6 +12,7 @@ import { openOnboarding } from '../onboarding.js';
 import { canInstall, promptInstall, installHint, openInstallGuide } from '../install.js';
 import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification } from '../push.js';
 import { accountStatus, openAccountModal } from '../account.js';
+import { forceUpdate } from '../update.js';
 
 const ACCENTS = [
   { name: 'Violet', value: '#9b7cff' },
@@ -136,6 +137,7 @@ export function renderSettings() {
       <p class="muted small">Refaire la prise en main, charger un exemple (ça remplace tout), ou repartir de zéro.</p>
       <div class="settings-actions">
         <button class="btn btn-ghost" type="button" data-action="open-onboarding">Refaire la prise en main</button>
+        <button class="btn btn-ghost" type="button" data-action="force-update">Forcer la mise à jour</button>
         <button class="btn btn-ghost" type="button" data-action="install-pwa">${icon('download')} Installer Atlas</button>
         <button class="btn btn-ghost" data-action="load-sample">Charger des données d’exemple</button>
         <button class="btn btn-danger" data-action="reset-all">${icon('trash')} Tout effacer</button>
@@ -194,6 +196,10 @@ export function mountSettings(root) {
     if (action === 'request-notifications') { await requestNotificationPermission(); return; }
     if (action === 'open-onboarding') { openOnboarding(); return; }
     if (action === 'install-guide') { openInstallGuide(); return; }
+    if (action === 'force-update') {
+      if (await confirmDialog('Forcer la mise à jour ? Le cache de l’application sera vidé et la page rechargée. Tes données sont conservées.', { title: 'Forcer la mise à jour', confirmText: 'Forcer' })) await forceUpdate();
+      return;
+    }
     if (action === 'open-account') { openAccountModal(); return; }
     if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
     if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }

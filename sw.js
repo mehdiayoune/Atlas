@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v100';
+const CACHE = 'atlas-shell-v101';
 const SHELL = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const SHELL = [
   './js/push.js',
   './js/account.js',
   './js/tour.js',
+  './js/update.js',
   './js/planParse.js',
   './js/assistant.js',
   './js/core.js',

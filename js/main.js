@@ -464,8 +464,13 @@ function setupServiceWorkerUpdates(registration) {
     if (reloading) return; reloading = true; location.reload();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') registration.update().catch(() => {});
+    if (document.visibilityState === 'visible') { registration.update().catch(() => {}); return; }
+    // En arrière-plan : activer la version en attente pour que la prochaine ouverture soit à jour.
+    (registration.waiting || registration.installing)?.postMessage({ type: 'SKIP_WAITING' });
   });
+  // Vérifier maintenant, puis régulièrement : une PWA laissée ouverte ne doit pas rester périmée.
+  registration.update().catch(() => {});
+  setInterval(() => registration.update().catch(() => {}), 30 * 60 * 1000);
 }
 
 boot();
