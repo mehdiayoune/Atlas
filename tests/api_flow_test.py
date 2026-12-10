@@ -106,6 +106,21 @@ atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': '
 status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'date invalide'}, token)
 assert status == 200 and data['action'] == 'none', (status, data)
 
+# --- assistant : première erreur 429 puis succès (démarrage à froid) ---
+attempts = {'n': 0}
+
+
+def flaky_ai(url, key, payload):
+    attempts['n'] += 1
+    if attempts['n'] == 1:
+        raise atlas.AIError(429)
+    return {'choices': [{'message': {'content': '{"action":"add_event","title":"Après retry","date":"2026-12-15"}'}}]}
+
+
+atlas.call_ai = flaky_ai
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'test retry'}, token)
+assert status == 200 and data['action'] == 'add_event' and data['title'] == 'Après retry' and attempts['n'] == 2, (status, data, attempts)
+
 # --- rappels insistants : QStash simulé ---
 from datetime import datetime, timedelta, timezone  # noqa: E402
 from urllib.parse import parse_qs, urlparse  # noqa: E402

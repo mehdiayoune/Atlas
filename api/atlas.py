@@ -701,13 +701,25 @@ def do_push_due(handler):
 
 
 # ---------- assistant IA (clé uniquement côté serveur) ----------
+class AIError(RuntimeError):
+    def __init__(self, status: int):
+        super().__init__(f'AI {status}')
+        self.status = status
+
+
 def call_ai(url: str, key: str, payload: dict) -> dict:
+    import urllib.error
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode(), method='POST',
         headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
     )
-    with urllib.request.urlopen(request, timeout=25) as response:
-        return json.loads(response.read().decode() or '{}')
+    try:
+        with urllib.request.urlopen(request, timeout=40) as response:
+            return json.loads(response.read().decode() or '{}')
+    except urllib.error.HTTPError as exc:
+        raise AIError(exc.code) from exc
+    except Exception as exc:
+        raise AIError(0) from exc
 
 
 def extract_json(text: str):
@@ -775,9 +787,24 @@ def do_assistant(handler):
         'N’invente jamais une date passée pour une demande future. Ne supprime rien.'
         + (f'\nÉvénements à venir :\n{context_text}' if context_text else '')
     )
-    try:
-        response = call_ai(url, key, {'model': model, 'temperature': 0, 'max_tokens': 300, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]})
-    except Exception:
+    request_payload = {'model': model, 'temperature': 0, 'max_tokens': 250, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]}
+    response = None
+    for attempt in (0, 1):
+        try:
+            response = call_ai(url, key, request_payload)
+            break
+        except AIError as exc:
+            # Premier appel à froid ou modèle gratuit momentanément saturé : une seconde chance.
+            if attempt == 0 and exc.status in (0, 429, 500, 502, 503, 504):
+                time.sleep(1.5)
+                continue
+            messages = {
+                401: 'La clé IA est refusée.', 403: 'La clé IA est refusée.',
+                404: 'Le modèle IA est introuvable.',
+                429: 'Le service IA est saturé ou le quota est atteint.',
+            }
+            return 502, {'error': messages.get(exc.status, 'Le service IA ne répond pas')}
+    if response is None:
         return 502, {'error': 'Le service IA ne répond pas'}
     content = ((response.get('choices') or [{}])[0].get('message') or {}).get('content') or ''
     plan = extract_json(content)
