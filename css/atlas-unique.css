@@ -244,17 +244,12 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .simple-dashboard > * { min-width: 0; }
 
 .day-hero {
-  grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1.6fr) minmax(220px, .65fr);
-  gap: clamp(20px, 3.4vw, 44px); align-items: center;
+  grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(220px, .65fr);
+  gap: clamp(22px, 4vw, 52px); align-items: center;
   padding: clamp(24px, 4vw, 40px); border-radius: var(--radius-lg);
   background: var(--panel); border-color: var(--border); box-shadow: var(--shadow-sm);
 }
 .day-hero-copy { min-width: 0; }
-/* Signature : la date comme un chiffre de une, pas une ligne grise de plus. */
-.day-mark { display: flex; flex-direction: column; align-items: flex-start; padding-right: clamp(14px, 2vw, 26px); border-right: 1px solid var(--border); }
-.day-mark-num { font-size: clamp(3.6rem, 7vw, 5.6rem); line-height: .82; font-weight: 700; letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
-.day-mark-month { margin-top: 7px; font-size: .95rem; font-weight: 600; text-transform: capitalize; color: var(--text); }
-.day-mark-year { font-size: .72rem; color: var(--muted); letter-spacing: .05em; }
 .hero-date { font-size: .8rem; font-weight: 600; color: var(--faint); text-transform: capitalize; letter-spacing: -.01em; margin-bottom: 8px; }
 .day-hero h2 { font-size: clamp(2rem, 4.4vw, 3.4rem); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; margin-bottom: 14px; }
 .day-question { display: block; margin-top: 10px; font-size: clamp(.95rem, 1.4vw, 1.1rem); font-weight: 400; letter-spacing: -.01em; color: var(--muted); }
@@ -736,10 +731,7 @@ details[open] > summary { color: var(--text); }
 /* ---------- responsive ---------- */
 @media (max-width: 1000px) {
   .day-hero { grid-template-columns: minmax(0, 1fr); }
-  .day-mark { grid-column: 1 / -1; flex-direction: row; align-items: baseline; gap: 9px; padding: 0 0 10px; border-right: none; border-bottom: 1px solid var(--border); }
-  .day-mark-num { font-size: 2.9rem; }
-  .day-mark-month { margin-top: 0; }
-  .day-compass { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  .day-compass { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
   .day-facts { max-width: 280px; flex: 1; }
   .week-strip { max-width: 280px; }
   .simple-orientation ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }

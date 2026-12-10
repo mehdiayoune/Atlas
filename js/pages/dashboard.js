@@ -1,6 +1,6 @@
 // pages/dashboard.js — accueil : tableau de bord complet
 import {
-  escapeHtml, todayStr, formatDateFr, formatDateShortFr, addDays, FR_DAYS, FR_MONTHS, relativeTime, formatMinutes, plural,
+  escapeHtml, todayStr, formatDateFr, formatDateShortFr, addDays, FR_DAYS, relativeTime, formatMinutes, plural,
 } from '../core.js';
 import {
   getState, habitStreak, isScheduled, isHabitDone, habitDayCount, projectProgress, overdueTasks,
@@ -295,21 +295,12 @@ function renderSimpleDashboard(s) {
   });
   const weekMax = Math.max(1, ...week.map((x) => x.count));
   const weekTotal = week.reduce((sum, x) => sum + x.count, 0);
-  const todayDate = new Date(today + 'T12:00:00');
-  const dayNumber = String(todayDate.getDate()).padStart(2, '0');
-  const monthName = FR_MONTHS[todayDate.getMonth()] || '';
-  const yearNumber = todayDate.getFullYear();
 
   return `
   <div class="page simple-dashboard">
     <section class="card simple-welcome day-hero" aria-labelledby="simple-title">
-      <div class="day-mark" aria-hidden="true">
-        <span class="day-mark-num">${dayNumber}</span>
-        <span class="day-mark-month">${escapeHtml(monthName)}</span>
-        <span class="day-mark-year">${yearNumber}</span>
-      </div>
       <div class="day-hero-copy">
-        <p class="hero-date sr-only">${escapeHtml(formatDateFr(today, true))}</p>
+        <p class="hero-date">${escapeHtml(formatDateFr(today, true))}</p>
         <h2 id="simple-title">${greeting}${name ? `, ${escapeHtml(name)}` : ''}.<span class="day-question">Qu’est-ce qui compte aujourd’hui ?</span></h2>
         <p class="muted simple-lead">Pose ici ce qui te reste dans la tête. Atlas propose une prochaine action ; tu gardes la décision.</p>
         <form id="simple-capture" class="simple-capture">
