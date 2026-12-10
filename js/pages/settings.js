@@ -80,6 +80,17 @@ export function renderSettings() {
       <div class="chip-row">${ACCENTS.map((a) => `<button class="color-swatch ${a.value === accent ? 'active' : ''}" data-action="set-accent" data-color="${a.value}" style="background:${a.value}" title="${a.name}" aria-label="${a.name}"></button>`).join('')}</div>
       <label class="checkbox-field" style="margin-top:12px"><input type="checkbox" id="reduce-motion" ${settings.reduceMotion ? 'checked' : ''}> Réduire les animations</label>
       <label class="checkbox-field" style="margin-top:8px"><input type="checkbox" id="glass-effects" ${settings.glassEffects ? 'checked' : ''}> Effets de verre <span class="muted small">(peut ralentir le défilement)</span></label>
+
+      <h3 style="margin-top:18px">Confort</h3>
+      <div class="form-row">
+        <label class="field"><span class="field-label">Taille du texte</span>
+          <select class="input" id="text-scale"><option value="normal" ${(settings.textScale || 'normal') === 'normal' ? 'selected' : ''}>Normale</option><option value="large" ${settings.textScale === 'large' ? 'selected' : ''}>Grande</option><option value="xlarge" ${settings.textScale === 'xlarge' ? 'selected' : ''}>Très grande</option></select></label>
+        <label class="field"><span class="field-label">Densité</span>
+          <select class="input" id="density"><option value="comfortable" ${(settings.density || 'comfortable') === 'comfortable' ? 'selected' : ''}>Confortable</option><option value="compact" ${settings.density === 'compact' ? 'selected' : ''}>Compacte</option></select></label>
+      </div>
+      <label class="checkbox-field"><input type="checkbox" id="high-contrast" ${settings.highContrast ? 'checked' : ''}> Contraste renforcé</label>
+      <label class="checkbox-field" style="margin-top:6px"><input type="checkbox" id="reading-spacing" ${settings.readingSpacing ? 'checked' : ''}> Plus d’espace entre les lignes</label>
+      <p class="muted small" style="margin-top:8px">Pensé pour la fatigue visuelle, la dyslexie ou l’attention. Ajuste selon ton confort, ça ne change aucune donnée.</p>
     </section>
 
     <section class="card reminder-settings" id="settings-reminders" style="margin-top:16px">
@@ -178,6 +189,10 @@ export function mountSettings(root) {
   root.querySelector('#accent-color')?.addEventListener('input', (e) => { setProfile({ accent: e.target.value }); applyTheme(); });
   root.querySelector('#reduce-motion')?.addEventListener('change', (e) => setSettings({ reduceMotion: e.target.checked }));
   root.querySelector('#glass-effects')?.addEventListener('change', (e) => setSettings({ glassEffects: e.target.checked }));
+  root.querySelector('#text-scale')?.addEventListener('change', (e) => setSettings({ textScale: e.target.value }));
+  root.querySelector('#density')?.addEventListener('change', (e) => setSettings({ density: e.target.value }));
+  root.querySelector('#high-contrast')?.addEventListener('change', (e) => setSettings({ highContrast: e.target.checked }));
+  root.querySelector('#reading-spacing')?.addEventListener('change', (e) => setSettings({ readingSpacing: e.target.checked }));
 
   // Rappels
   root.querySelector('#reminders-enabled')?.addEventListener('change', (e) => setSettings({ remindersEnabled: e.target.checked }));

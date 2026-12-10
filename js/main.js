@@ -284,6 +284,11 @@ export function applyTheme() {
   root.style.setProperty('--accent-contrast', contrastTextOn(s.profile.accent || '#9b7cff'));
   root.classList.toggle('reduce-motion', !!s.settings.reduceMotion);
   root.classList.toggle('glass-effects', !!s.settings.glassEffects);
+  // Confort de lecture : taille, densité, contraste, espacement des lignes.
+  root.dataset.textScale = s.settings.textScale || 'normal';
+  root.classList.toggle('density-compact', s.settings.density === 'compact');
+  root.classList.toggle('high-contrast', !!s.settings.highContrast);
+  root.classList.toggle('reading-spacing', !!s.settings.readingSpacing);
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.setAttribute('content', root.dataset.theme === 'light' ? '#efeade' : '#0b1618');
   updateThemeToggle();

@@ -66,6 +66,17 @@
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; touch-action: manipulation; }
 [hidden] { display: none !important; } /* .form-row et .field écrasaient l’attribut hidden */
+
+/* Confort réglable : taille du texte, densité, contraste, espacement des lignes. */
+html[data-text-scale='large'] { font-size: 17.5px; }
+html[data-text-scale='xlarge'] { font-size: 19px; }
+.density-compact .card { padding: 13px; }
+.density-compact .simple-dashboard { gap: 12px; }
+.density-compact .task-card { padding: 8px 10px; }
+.density-compact .btn { padding: 6px 11px; }
+.high-contrast { --muted: var(--text); --faint: var(--muted); --border: var(--border-strong); }
+.high-contrast .card, .high-contrast .input, .high-contrast .chip { border-color: var(--border-strong); }
+.reading-spacing p, .reading-spacing li, .reading-spacing .task-title, .reading-spacing .markdown-body { line-height: 1.9; letter-spacing: .015em; word-spacing: .06em; }
 /* iOS zoome tout seul quand un champ fait moins de 16 px : on garde 16 px sur mobile.
    On ne désactive jamais le pinch-zoom (accessibilité). */
 @media (max-width: 900px), (pointer: coarse) {
