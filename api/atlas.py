@@ -816,26 +816,35 @@ def do_assistant(handler):
         'Si tu ne comprends pas : {"action":"none"}.'
         + (f'\nÉvénements à venir (pour lever une ambiguïté) :\n{context_text}' if context_text else '')
     )
-    request_payload = {'model': model, 'temperature': 0, 'max_tokens': 250, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]}
+    messages_input = [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]
+    models = [model]
+    fallback = env('ATLAS_AI_MODEL_FALLBACK')
+    if fallback and fallback != model:
+        models.append(fallback)
     response = None
-    for attempt in (0, 1):
-        try:
-            response = call_ai(url, key, request_payload)
+    last_status = 0
+    for candidate in models:
+        payload = {'model': candidate, 'temperature': 0, 'max_tokens': 250, 'messages': messages_input}
+        for attempt in (0, 1):
+            try:
+                response = call_ai(url, key, payload)
+                break
+            except AIError as exc:
+                last_status = exc.status
+                # 429 = quota : réessayer le même modèle consommerait encore ; on passe au modèle de secours.
+                if attempt == 0 and exc.status in (0, 500, 502, 503, 504):
+                    time.sleep(1.2)
+                    continue
+                break
+        if response is not None:
             break
-        except AIError as exc:
-            # Premier appel à froid ou modèle gratuit momentanément saturé : une seconde chance.
-            # 429 = quota : réessayer consommerait encore le quota, donc on s’arrête.
-            if attempt == 0 and exc.status in (0, 500, 502, 503, 504):
-                time.sleep(1.5)
-                continue
-            messages = {
-                401: 'La clé IA est refusée.', 403: 'La clé IA est refusée.',
-                404: 'Le modèle IA est introuvable.',
-                429: 'Le quota IA gratuit est atteint. Réessaie plus tard ou change de modèle.',
-            }
-            return 502, {'error': messages.get(exc.status, 'Le service IA ne répond pas')}
     if response is None:
-        return 502, {'error': 'Le service IA ne répond pas'}
+        messages = {
+            401: 'La clé IA est refusée.', 403: 'La clé IA est refusée.',
+            404: 'Le modèle IA est introuvable.',
+            429: 'Le quota IA gratuit est atteint sur ce modèle. Réessaie plus tard.',
+        }
+        return 502, {'error': messages.get(last_status, 'Le service IA ne répond pas')}
     content = ((response.get('choices') or [{}])[0].get('message') or {}).get('content') or ''
     plan = extract_json(content)
     return 200, sanitize_plan(plan) if plan else {'action': 'none'}

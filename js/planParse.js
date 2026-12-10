@@ -39,13 +39,15 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
 
   // Plusieurs jours par semaine : « tous les samedi et dimanche ».
   let dateFound = false;
-  const dayWords = [...text.matchAll(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi)].map((m) => m[1].toLowerCase());
+  const WEEK_NAMES = 'lundis?|mardis?|mercredis?|jeudis?|vendredis?|samedis?|dimanches?';
+  const WEEK_RE = new RegExp(`\\b(${WEEK_NAMES})\\b`, 'gi');
+  const dayWords = [...text.matchAll(WEEK_RE)].map((m) => m[1].toLowerCase().replace(/s$/, ''));
   const everyWord = /\b(?:tous les|toutes les|chaque)\b/i.test(text);
   if (dayWords.length && (everyWord || dayWords.length >= 2)) {
     result.repeat = 'weekly';
     result.repeatDays = [...new Set(dayWords.map((day) => JS_DAYS[day]))].sort();
     result.date = nextWeekday(dayWords[0], today);
-    text = text.replace(/\b(?:tous les|toutes les|chaque)\b/gi, ' ').replace(/\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi, ' ');
+    text = text.replace(/\b(?:tous les|toutes les|chaque)\b/gi, ' ').replace(WEEK_RE, ' ');
     dateFound = true;
   }
   if (!dateFound && /\bweek-?end\b/i.test(text)) {
@@ -68,8 +70,13 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
   ];
   for (const [re, value] of simpleDates) { if (re.test(text)) { result.date = value; text = text.replace(re, ' '); dateFound = true; break; } }
   if (!dateFound) {
-    const m = text.match(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/i);
-    if (m) { result.date = nextWeekday(m[1].toLowerCase(), today); text = text.replace(m[0], ' '); dateFound = true; }
+    const m = text.match(/\bdans\s+(\d+)\s+(jours?|semaines?)\b/i);
+    if (m) { result.date = addDays(today, Number(m[1]) * (/semaine/i.test(m[2]) ? 7 : 1)); text = text.replace(m[0], ' '); dateFound = true; }
+  }
+  if (!dateFound) {
+    // Regex non globale : avec le drapeau g, match() perd les groupes de capture.
+    const m = text.match(new RegExp(`\\b(${WEEK_NAMES})\\b`, 'i'));
+    if (m) { result.date = nextWeekday(m[1].toLowerCase().replace(/s$/, ''), today); text = text.replace(m[0], ' '); dateFound = true; }
   }
   if (!dateFound) {
     const m = text.match(/\b(?:le\s+)?(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\b/);
@@ -80,7 +87,7 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     }
   }
   if (!dateFound) {
-    const m = text.match(/\b(?:le\s+)?(\d{1,2})\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\b/i);
+    const m = text.match(/\b(?:le\s+)?(\d{1,2})(?:er|e)?\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\b/i);
     if (m) {
       const month = MONTHS[m[2].toLowerCase()] || 1;
       let year = Number(today.slice(0, 4));
@@ -103,13 +110,26 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
   // Heure de début : « 14h », « 14h30 », « 14 heures », « à 9:00 »
   const timeMatch = text.match(/\b(?:[àa]\s*)?(\d{1,2})\s*(?:h|heures?|:)\s*(\d{2})?\b/);
   if (timeMatch && Number(timeMatch[1]) <= 23) {
-    result.startTime = `${pad(timeMatch[1])}:${pad(timeMatch[2] || 0)}`;
+    let hour = Number(timeMatch[1]);
+    const minute = Number(timeMatch[2] || 0);
+    // « 2h de l’après-midi » = 14h, « 8h du soir » = 20h, « 9h du matin » = 9h.
+    if (/\b(?:de l[’']?apr[eè]s-midi|du soir|pm)\b/i.test(text) && hour < 12) hour += 12;
+    if (/\b(?:du matin|am)\b/i.test(text) && hour === 12) hour = 0;
+    result.startTime = `${pad(hour)}:${pad(minute)}`;
     text = text.replace(timeMatch[0], ' ');
+    text = text.replace(/\b(?:du matin|de l[’']?apr[eè]s-midi|du soir|am|pm)\b/gi, ' ');
     if (duration) result.endTime = addMinutes(result.startTime, duration);
   }
   if (!result.startTime) {
     if (/\bmidi\b/i.test(text)) { result.startTime = '12:00'; text = text.replace(/\bmidi\b/gi, ' '); }
     else if (/\bminuit\b/i.test(text)) { result.startTime = '00:00'; text = text.replace(/\bminuit\b/gi, ' '); }
+    else {
+      const period = text.match(/\b(ce matin|cet apr[eè]s-midi|ce soir|cette nuit)\b/i);
+      if (period) {
+        result.startTime = { 'ce matin': '09:00', 'cet après-midi': '14:00', 'ce soir': '19:00', 'cette nuit': '00:00' }[period[1].toLowerCase()] || '';
+        text = text.replace(period[0], ' ');
+      }
+    }
     if (result.startTime && duration) result.endTime = addMinutes(result.startTime, duration);
   }
 

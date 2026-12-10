@@ -199,17 +199,29 @@ export function eventFormModal(event = null, presetDate = '', options = {}) {
         phrase.focus();
       }));
       if (focusPhrase) setTimeout(() => phrase?.focus(), 60);
-      overlay.querySelector('#plan-ai')?.addEventListener('click', async () => {
+      const aiButton = overlay.querySelector('#plan-ai');
+      let cooldownUntil = Number(localStorage.getItem('atlas-ai-cooldown-v1') || 0);
+      const applyCooldown = () => {
+        if (!aiButton) return;
+        const left = Math.ceil((cooldownUntil - Date.now()) / 1000);
+        if (left > 0) { aiButton.disabled = true; aiButton.textContent = `Réessaie dans ${left} s`; setTimeout(applyCooldown, 1000); }
+        else { aiButton.disabled = false; aiButton.textContent = 'Interpréter avec l’IA'; }
+      };
+      applyCooldown();
+      aiButton?.addEventListener('click', async () => {
         const raw = (phrase?.value || '').trim(); if (!raw) return;
-        const button = overlay.querySelector('#plan-ai');
+        const button = aiButton;
         button.disabled = true; const label = button.textContent; button.textContent = 'Je réfléchis…';
         try {
           const context = getState().events.filter((event) => event.date >= todayStr()).slice(0, 10).map((event) => ({ title: event.title, date: event.date, time: event.startTime || '' }));
           const plan = await askAssistant(raw, context);
           if (plan.action === 'add_event') applyPlan(plan);
           else toast('Je n’ai pas compris. Reformule ou remplis les champs.', 'info');
-        } catch (error) { toast(`${error.message} J’utilise la compréhension locale.`, 'warning', 6000); }
-        finally { button.disabled = false; button.textContent = label; }
+        } catch (error) {
+          if (/quota/i.test(error.message)) { cooldownUntil = Date.now() + 60000; localStorage.setItem('atlas-ai-cooldown-v1', String(cooldownUntil)); }
+          toast(`${error.message} J’utilise la compréhension locale.`, 'warning', 6000);
+        }
+        finally { button.disabled = false; button.textContent = label; applyCooldown(); }
       });
       form.addEventListener('submit', (ev) => {
         ev.preventDefault();

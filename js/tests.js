@@ -45,6 +45,16 @@ const TESTS = [
   test('ICS import : récurrence hebdomadaire BYDAY + COUNT', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e@f\nDTSTART:20261207T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4\nSUMMARY:TP\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.map((e) => e.date).join(','), '2026-12-07,2026-12-09,2026-12-14,2026-12-16'); }),
   test('ICS import : TZID converti dans le fuseau local', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:tz@x\nDTSTART;TZID=America/New_York:20261209T080000\nSUMMARY:Cours\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); const e = r.events[0]; eq(new Date(`${e.date}T${e.startTime}:00`).toISOString(), new Date(Date.UTC(2026, 11, 9, 13, 0)).toISOString()); }),
   test('Plan en une phrase : plusieurs jours par semaine', () => { const p = parsePlan('travail de 9h à 18h tous les samedi et dimanche', { today: '2026-12-09' }); eq(p.repeat, 'weekly'); eq(p.repeatDays.join(','), '0,6'); eq(p.title, 'travail'); eq(p.startTime, '09:00'); eq(p.endTime, '18:00'); }),
+  test('Plan : dans N jours, périodes, après-midi, lundis', () => {
+    eq(parsePlan('rendez-vous dans 3 jours', { today: '2026-12-09' }).date, '2026-12-12');
+    eq(parsePlan('film ce soir', { today: '2026-12-09' }).startTime, '19:00');
+    eq(parsePlan('sieste 2h de l’après-midi', { today: '2026-12-09' }).startTime, '14:00');
+    eq(parsePlan('dîner 8h du soir', { today: '2026-12-09' }).startTime, '20:00');
+    eq(parsePlan('réunion tous les lundis', { today: '2026-12-09' }).repeatDays.join(','), '1');
+    // Régression : un seul jour de semaine ne doit pas planter (regex globale).
+    eq(parsePlan('cours mardi 14h', { today: '2026-12-09' }).date, '2026-12-15');
+    eq(parsePlan('cours mardi 14h', { today: '2026-12-09' }).title, 'cours');
+  }),
   test('Plan en une phrase : week-end, midi, en semaine', () => {
     const weekend = parsePlan('brunch week-end à midi', { today: '2026-12-09' });
     eq(weekend.startTime, '12:00'); eq(weekend.repeat, 'weekly'); eq(weekend.repeatDays.join(','), '0,6'); eq(weekend.title, 'brunch');
