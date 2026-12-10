@@ -25,6 +25,7 @@ import secrets
 import socket
 import struct
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -134,7 +135,7 @@ def authenticate(handler, create: bool = False):
             return None
         # Première synchro : l’appareil s’enregistre lui-même en prouvant son secret.
         # Plafond par IP pour éviter de créer des appareils à l’infini et de contourner les quotas.
-        ip = handler.client_address[0] if handler.client_address else 'unknown'
+        ip = client_ip(handler)
         created = int(redis('INCR', 'atlas:rl:newdev:' + ip) or 0)
         if created == 1:
             redis('EXPIRE', 'atlas:rl:newdev:' + ip, 3600)
@@ -149,7 +150,8 @@ def authenticate(handler, create: bool = False):
 
 
 def cron_authorized(handler) -> bool:
-    expected = env('ATLAS_CRON_SECRET')
+    # Vercel envoie le secret nommé CRON_SECRET ; on accepte aussi le nom historique ATLAS_CRON_SECRET.
+    expected = env('ATLAS_CRON_SECRET') or env('CRON_SECRET')
     if not expected:
         return False
     header = handler.headers.get('Authorization', '')
@@ -170,12 +172,18 @@ def clean_reminders(items) -> list:
             at = datetime.fromisoformat(str(item.get('at') or '').replace('Z', '+00:00'))
         except Exception:
             continue
+        snooze = str(item.get('snoozeUntil') or '')
+        try:
+            snooze_iso = iso(datetime.fromisoformat(snooze.replace('Z', '+00:00'))) if snooze else ''
+        except Exception:
+            snooze_iso = ''
         seen.add(rid)
         out.append({
             'id': rid,
             'title': str(item.get('title') or 'Rappel')[:180],
             'message': str(item.get('message') or '')[:500],
             'at': iso(at),
+            'snoozeUntil': snooze_iso,
             'repeat': str(item.get('repeat') or 'none')[:20],
             'insistence': str(item.get('insistence') or 'normal') if str(item.get('insistence') or 'normal') in ('normal', 'important', 'max') else 'normal',
             'enabled': item.get('enabled', True) is not False,
@@ -278,6 +286,10 @@ def encrypt_payload(subscription: dict, payload: bytes):
     return body, headers
 
 
+class PushGone(Exception):
+    """L’abonnement push n’existe plus (404/410) : il faut le supprimer."""
+
+
 def send_push(subscription: dict, payload: dict) -> bool:
     if not subscription or not subscription.get('endpoint'):
         return False
@@ -287,8 +299,29 @@ def send_push(subscription: dict, payload: dict) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return 200 <= response.status < 300
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410):
+            raise PushGone() from exc
+        return False
     except Exception:
         return False
+
+
+def push_payload(reminder: dict, stage: int = 0) -> dict:
+    suffix = '' if stage == 0 else ' · relance'
+    return {
+        'title': f"{reminder.get('title') or 'Rappel'}{suffix}",
+        'message': reminder.get('message') or 'C’est l’heure.',
+        'url': '#/reminders',  # route hash de l’app, pas une URL serveur
+        'tag': f"atlas-reminder-{reminder.get('id')}",  # même tag que le client
+        'reminderId': reminder.get('id') or '',
+    }
+
+
+def effective_at(reminder: dict) -> str:
+    at = str(reminder.get('at') or '')
+    snooze = str(reminder.get('snoozeUntil') or '')
+    return snooze if snooze and snooze > at else at
 
 
 # ---------- récurrence des rappels ----------
@@ -393,8 +426,15 @@ def create_session(user: dict) -> str:
     return token
 
 
+def client_ip(handler) -> str:
+    # Derrière Vercel, client_address est le proxy : lire les en-têtes standard.
+    forwarded = (handler.headers.get('x-forwarded-for', '').split(',')[0].strip()
+                 or handler.headers.get('x-real-ip', '').strip())
+    return forwarded or (handler.client_address[0] if handler.client_address else 'unknown')
+
+
 def rate_limit(handler, scope: str) -> None:
-    ip = handler.client_address[0] if handler.client_address else 'unknown'
+    ip = client_ip(handler)
     key = f'atlas:rl:{scope}:{ip}'
     count = int(redis('INCR', key) or 0)
     if count == 1:
@@ -660,7 +700,7 @@ def job_token(device_id: str, reminder_id: str, at: str, stage: int) -> str:
 
 
 def reminders_signature(reminders) -> str:
-    rows = sorted((str(r.get('id')), str(r.get('at')), str(r.get('insistence') or 'normal'), bool(r.get('enabled'))) for r in reminders)
+    rows = sorted((str(r.get('id')), str(r.get('at')), str(r.get('snoozeUntil') or ''), str(r.get('insistence') or 'normal'), bool(r.get('enabled'))) for r in reminders)
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
@@ -681,7 +721,7 @@ def refresh_jobs(device: dict) -> None:
         if not reminder.get('enabled'):
             continue
         try:
-            at = datetime.fromisoformat(reminder['at'])
+            at = datetime.fromisoformat(effective_at(reminder))
         except Exception:
             continue
         for stage in JOB_STAGES.get(reminder.get('insistence') or 'normal', [0]):
@@ -716,13 +756,21 @@ def do_push_due(handler):
     reminder = next((r for r in device.get('reminders', []) if r.get('id') == reminder_id and r.get('at') == at), None)
     if not reminder or not reminder.get('enabled'):
         return 200, {'ok': False, 'skipped': True}
+    now = now_utc()
+    snooze = str(reminder.get('snoozeUntil') or '')
+    if snooze and snooze > iso(now):
+        return 200, {'ok': False, 'skipped': True}
     stages = JOB_STAGES.get(reminder.get('insistence') or 'normal', [0])
-    suffix = '' if stage == 0 else ' · relance'
-    pushed = send_push(device.get('push'), {
-        'title': f"{reminder.get('title') or 'Rappel'}{suffix}",
-        'message': reminder.get('message') or 'C’est l’heure.',
-        'url': '/reminders', 'tag': f"atlas-{reminder_id}",
-    })
+    sent = device.setdefault('sent', {})
+    sent_key = f"{reminder_id}@{at}" if stage == 0 else f"{reminder_id}@{at}@s{stage}"
+    if sent.get(sent_key):
+        return 200, {'ok': False, 'skipped': True}
+    pushed = False
+    try:
+        pushed = send_push(device.get('push'), push_payload(reminder, stage))
+    except PushGone:
+        device['push'] = None
+    sent[sent_key] = iso(now)
     if stage >= max(stages):
         following = next_repeat(reminder['at'], reminder.get('repeat') or 'none')
         if following:
@@ -980,7 +1028,12 @@ def do_test(handler):
     device = authenticate(handler)
     if not device:
         return 401, {'error': 'Appareil non reconnu'}
-    ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '/briefing', 'tag': 'atlas-test'})
+    ok = False
+    try:
+        ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '#/briefing', 'tag': 'atlas-reminder-test', 'reminderId': 'test'})
+    except PushGone:
+        device['push'] = None
+        save_device(device)
     return 200, {'ok': ok}
 
 
@@ -1020,7 +1073,7 @@ def do_cron(handler):
             if not reminder.get('enabled'):
                 continue
             try:
-                at = datetime.fromisoformat(reminder['at'])
+                at = datetime.fromisoformat(effective_at(reminder))
             except Exception:
                 continue
             if at > now or at < now - timedelta(hours=24):
@@ -1028,7 +1081,12 @@ def do_cron(handler):
             sent_key = f"{reminder['id']}@{reminder['at']}"
             if sent.get(sent_key):
                 continue
-            pushed = send_push(device.get('push'), {'title': reminder.get('title') or 'Rappel', 'message': reminder.get('message') or 'C’est l’heure.', 'url': '/reminders', 'tag': f"atlas-{reminder['id']}"})
+            pushed = False
+            try:
+                pushed = send_push(device.get('push'), push_payload(reminder))
+            except PushGone:
+                device['push'] = None
+                changed = True
             sent[sent_key] = iso(now)
             if pushed:
                 summary['pushed'] += 1

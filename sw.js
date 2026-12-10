@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v104';
+const CACHE = 'atlas-shell-v105';
 const SHELL = [
   './',
   './index.html',
@@ -71,7 +71,9 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const reminderId = data.reminderId || data.id || '';
-  const url = data.url || '#/reminders';
+  const rawUrl = data.url || '#/reminders';
+  // Les anciennes notifications peuvent contenir « /reminders » : on le ramène vers la route hash.
+  const url = rawUrl.startsWith('/') ? '#' + rawUrl : rawUrl;
   const action = event.action || 'open';
 
   event.waitUntil((async () => {
