@@ -107,7 +107,7 @@ function renderDayPanel(date, s) {
         <li class="event-item" style="--event-color:${e.color || 'var(--accent)'}">
           <div class="event-time">${e.startTime || ''}${e.endTime ? '–' + e.endTime : ''}</div>
           <div class="event-body"><strong>${escapeHtml(e.title || 'Sans titre')}</strong>${e.repeat && e.repeat !== 'none' ? `<span class="chip">série</span>` : ''}${e.description ? `<p class="muted small">${escapeHtml(e.description)}</p>` : ''}</div>
-          <div class="event-actions"><button class="icon-btn" data-action="event-reminder" data-id="${e.id}" aria-label="Ajouter un rappel">🔔</button><button class="icon-btn" data-action="edit-event" data-id="${e.id}" aria-label="Modifier">${icon('edit')}</button><button class="icon-btn" data-action="delete-event" data-id="${e.id}" aria-label="Supprimer">${icon('trash')}</button></div>
+          <div class="event-actions"><button class="icon-btn" data-action="event-reminder" data-id="${e.id}" aria-label="Ajouter un rappel">${icon('bell')}</button><button class="icon-btn" data-action="edit-event" data-id="${e.id}" aria-label="Modifier">${icon('edit')}</button><button class="icon-btn" data-action="delete-event" data-id="${e.id}" aria-label="Supprimer">${icon('trash')}</button></div>
         </li>`).join('')}</ul>` : ''}
 
     ${tasksDue.length ? `<h3 class="day-subtitle">Échéances</h3><div class="task-list">${tasksDue.map((t) => `
