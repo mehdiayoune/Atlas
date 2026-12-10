@@ -739,16 +739,27 @@ def extract_json(text: str):
 
 def sanitize_plan(plan: dict) -> dict:
     import re
+    from datetime import date as date_type
     if not isinstance(plan, dict) or plan.get('action') != 'add_event':
         return {'action': 'none'}
     date = str(plan.get('date') or '')
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date):
+        return {'action': 'none'}
+    try:
+        parsed_date = date_type.fromisoformat(date)
+    except ValueError:
+        return {'action': 'none'}
+    today = now_utc().date()
+    # Une date absurde (très passée ou très lointaine) est plus souvent une hallucination qu’un besoin.
+    if parsed_date < today - timedelta(days=30) or parsed_date > today + timedelta(days=5 * 365):
         return {'action': 'none'}
     time_ok = lambda value: (not value) or bool(re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', str(value)))
     start = str(plan.get('startTime') or '')
     end = str(plan.get('endTime') or '')
     if not time_ok(start) or not time_ok(end):
         start = end = ''
+    if start and end and end <= start:
+        end = ''  # fin incohérente : on préfère pas de fin à une fin fausse
     repeat = str(plan.get('repeat') or 'none')
     if repeat not in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'):
         repeat = 'none'
@@ -783,16 +794,27 @@ def do_assistant(handler):
         return 500, {'error': 'Configuration IA invalide'}
     context = body.get('context') if isinstance(body.get('context'), list) else []
     context_text = '\n'.join(f"- {str(x.get('date', ''))} {str(x.get('time', ''))} {str(x.get('title', ''))[:120]}" for x in context[:15] if isinstance(x, dict))
+    today = now_utc().date().isoformat()
+    tomorrow = (now_utc().date() + timedelta(days=1)).isoformat()
     system = (
-        'Tu es l’assistant de planification d’Atlas, une app française. '
-        f'Aujourd’hui : {now_utc().date().isoformat()}. '
-        'Réponds UNIQUEMENT par un objet JSON, sans texte autour. '
-        'Pour ajouter un événement : {"action":"add_event","title":"...","date":"YYYY-MM-DD","startTime":"HH:MM","endTime":"HH:MM","repeat":"none|daily|weekdays|weekly|monthly|yearly","repeatDays":[0-6]}. '
-        'repeatDays est optionnel et ne sert que pour repeat=weekly, avec 0=dimanche, 1=lundi, … 6=samedi (ex. samedi et dimanche : [6,0]). '
-        'Les vacances scolaires ne sont pas une récurrence calculable : ne les invente pas, ignore-les ou mets-les dans le titre. '
-        'Si tu ne comprends pas : {"action":"none"}. '
-        'N’invente jamais une date passée pour une demande future. Ne supprime rien.'
-        + (f'\nÉvénements à venir :\n{context_text}' if context_text else '')
+        'Tu es l’assistant de planification d’Atlas, une application française de carnet personnel. '
+        f'Nous sommes le {today}. Utilise cette date comme référence pour « demain », les jours de la semaine et les dates sans année. '
+        'Ta tâche : transformer une demande en UN événement de calendrier, ou répondre action=none. '
+        'Règles : '
+        '1) Réponds UNIQUEMENT par un objet JSON, sans texte, sans balise Markdown. '
+        '2) Champs : {"action":"add_event","title":"...","date":"YYYY-MM-DD","startTime":"HH:MM","endTime":"HH:MM","repeat":"none|daily|weekdays|weekly|monthly|yearly","repeatDays":[0-6]}. '
+        '3) repeatDays seulement si repeat=weekly : 0=dimanche, 1=lundi, … 6=samedi. Exemple samedi et dimanche : [6,0]. '
+        '4) Si une durée est donnée (« pendant 1h », « 1h30 »), calcule endTime à partir de startTime. '
+        '5) Pour un jour de la semaine, prends la prochaine occurrence (aujourd’hui si c’est le bon jour). '
+        '6) Le titre garde les mots utiles, sans la date, l’heure ni la fréquence. Ne traduis pas. '
+        '7) Les vacances scolaires ne sont pas calculables ici : ne les invente pas, ignore-les. '
+        '8) Si c’est ambigu (deux dates, heures contradictoires, demande de suppression), réponds {"action":"none"}. '
+        '9) Tu ne supprimes et ne modifies jamais rien : uniquement add_event. '
+        '10) Ne mets jamais de date passée pour une demande future. '
+        f'Exemple : « dentiste demain 9h30 » -> {{"action":"add_event","title":"Dentiste","date":"{tomorrow}","startTime":"09:30","endTime":"","repeat":"none"}}. '
+        'Exemple : « travail 9h-18h samedi et dimanche » -> {"action":"add_event","title":"Travail","date":"YYYY-MM-DD-du-samedi","startTime":"09:00","endTime":"18:00","repeat":"weekly","repeatDays":[6,0]}. '
+        'Si tu ne comprends pas : {"action":"none"}.'
+        + (f'\nÉvénements à venir (pour lever une ambiguïté) :\n{context_text}' if context_text else '')
     )
     request_payload = {'model': model, 'temperature': 0, 'max_tokens': 250, 'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}]}
     response = None

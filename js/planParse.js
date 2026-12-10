@@ -33,7 +33,7 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     [/\b(?:toutes les semaines|chaque semaine|hebdomadaire)\b/i, 'weekly'],
     [/\b(?:tous les mois|chaque mois|mensuel(?:le)?)\b/i, 'monthly'],
     [/\b(?:tous les ans|chaque ann[ée]e|annuel(?:le)?)\b/i, 'yearly'],
-    [/\b(?:jours ouvr[ée]s|du lundi au vendredi)\b/i, 'weekdays'],
+    [/\b(?:jours ouvr[ée]s|du lundi au vendredi|en semaine)\b/i, 'weekdays'],
   ];
   for (const [re, value] of repeats) { if (re.test(text)) { result.repeat = value; text = text.replace(re, ' '); break; } }
 
@@ -46,6 +46,13 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     result.repeatDays = [...new Set(dayWords.map((day) => JS_DAYS[day]))].sort();
     result.date = nextWeekday(dayWords[0], today);
     text = text.replace(/\b(?:tous les|toutes les|chaque)\b/gi, ' ').replace(/\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi, ' ');
+    dateFound = true;
+  }
+  if (!dateFound && /\bweek-?end\b/i.test(text)) {
+    result.repeat = 'weekly';
+    result.repeatDays = [0, 6];
+    result.date = nextWeekday('samedi', today);
+    text = text.replace(/\bweek-?end\b/gi, ' ');
     dateFound = true;
   }
 
@@ -93,12 +100,17 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     if (minutesMatch) { duration = Number(minutesMatch[1]); text = text.replace(minutesMatch[0], ' '); }
   }
 
-  // Heure de début : « 14h », « 14h30 », « à 9:00 »
-  const timeMatch = text.match(/\b(?:[àa]\s*)?(\d{1,2})\s*(?:h|:)\s*(\d{2})?\b/);
+  // Heure de début : « 14h », « 14h30 », « 14 heures », « à 9:00 »
+  const timeMatch = text.match(/\b(?:[àa]\s*)?(\d{1,2})\s*(?:h|heures?|:)\s*(\d{2})?\b/);
   if (timeMatch && Number(timeMatch[1]) <= 23) {
     result.startTime = `${pad(timeMatch[1])}:${pad(timeMatch[2] || 0)}`;
     text = text.replace(timeMatch[0], ' ');
     if (duration) result.endTime = addMinutes(result.startTime, duration);
+  }
+  if (!result.startTime) {
+    if (/\bmidi\b/i.test(text)) { result.startTime = '12:00'; text = text.replace(/\bmidi\b/gi, ' '); }
+    else if (/\bminuit\b/i.test(text)) { result.startTime = '00:00'; text = text.replace(/\bminuit\b/gi, ' '); }
+    if (result.startTime && duration) result.endTime = addMinutes(result.startTime, duration);
   }
 
   // Heure de fin explicite : « 14h-16h », « de 9h à 11h »
