@@ -466,6 +466,10 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .briefing-resurface-title { font-weight: 600; margin: 4px 0 0; }
 .task-cue { display: block; color: var(--muted); font-size: .76rem; margin-top: 2px; }
 .plan-assistant-actions { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.calendar-express { display: flex; gap: 8px; margin-bottom: 6px; }
+.calendar-express .input { flex: 1; }
+.calendar-express-preview { min-height: 1.3em; margin-bottom: 12px; }
+@media (max-width: 520px) { .calendar-express { flex-direction: column; } .calendar-express .btn { width: 100%; } }
 .briefing-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); }
 .briefing-strip-copy { display: flex; flex-direction: column; min-width: 0; }
 .briefing-strip-copy strong { font-size: .84rem; }

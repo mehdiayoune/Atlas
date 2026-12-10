@@ -118,8 +118,16 @@ def flaky_ai(url, key, payload):
 
 
 atlas.call_ai = flaky_ai
+# Sans modèle de secours : un 429 ne doit pas être réessayé (ça consomme le quota).
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'test retry'}, token)
+assert status == 502 and 'quota' in data['error'] and attempts['n'] == 1, (status, data, attempts)
+
+# Avec un modèle de secours : le second modèle prend le relais.
+os.environ['ATLAS_AI_MODEL_FALLBACK'] = 'modele-secours'
+attempts['n'] = 0
 status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'test retry'}, token)
 assert status == 200 and data['action'] == 'add_event' and data['title'] == 'Après retry' and attempts['n'] == 2, (status, data, attempts)
+os.environ.pop('ATLAS_AI_MODEL_FALLBACK', None)
 
 # --- rappels insistants : QStash simulé ---
 from datetime import datetime, timedelta, timezone  # noqa: E402

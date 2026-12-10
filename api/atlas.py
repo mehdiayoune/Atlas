@@ -334,6 +334,14 @@ def hash_password(password: str, salt: bytes | None = None):
     return base64.b64encode(salt).decode(), base64.b64encode(digest).decode()
 
 
+def burn_password_check(password: str) -> None:
+    """Coût identique quand l’e-mail n’existe pas : évite de révéler les comptes par le temps de réponse."""
+    try:
+        hashlib.scrypt(password.encode(), salt=b'\x00' * 16, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P, dklen=32)
+    except Exception:
+        pass
+
+
 def verify_password(password: str, salt_b64: str, hash_b64: str) -> bool:
     try:
         salt = base64.b64decode(salt_b64)
@@ -419,6 +427,7 @@ def new_verification(user: dict) -> str:
     user['verified'] = False
     user['verifyHash'] = hashlib.sha256(code.encode()).hexdigest()
     user['verifyExpires'] = iso(now_utc() + timedelta(hours=24))
+    user['verifyAttempts'] = 0
     return code
 
 
@@ -431,6 +440,8 @@ def do_register(handler):
         return 400, {'error': 'Adresse e-mail invalide'}
     if len(password) < 10:
         return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
+    if len(password) > 200:
+        return 400, {'error': 'Mot de passe trop long'}
     if redis('EXISTS', user_key(email)):
         return 409, {'error': 'Un compte existe déjà avec cet e-mail'}
     salt, digest = hash_password(password)
@@ -464,13 +475,22 @@ def do_verify(handler):
         return 401, {'error': 'Code invalide ou expiré'}
     if user.get('verified', True):
         return 200, {'ok': True, 'token': create_session(user), 'email': user.get('email', email)}
+    attempts = int(user.get('verifyAttempts') or 0)
+    if attempts >= 5:
+        return 401, {'error': 'Trop d’essais. Demande un nouveau code.'}
     expires = user.get('verifyExpires') or ''
     if code and hashlib.sha256(code.encode()).hexdigest() == user.get('verifyHash') and (not expires or expires > iso(now_utc())):
         user['verified'] = True
         user.pop('verifyHash', None)
         user.pop('verifyExpires', None)
+        user.pop('verifyAttempts', None)
         redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
         return 200, {'ok': True, 'token': create_session(user), 'email': user.get('email', email)}
+    user['verifyAttempts'] = attempts + 1
+    if user['verifyAttempts'] >= 5:
+        user.pop('verifyHash', None)
+        user.pop('verifyExpires', None)
+    redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
     return 401, {'error': 'Code invalide ou expiré'}
 
 
@@ -495,8 +515,13 @@ def do_login(handler):
     body = parse_body(handler)
     email = normalize_email(body.get('email'))
     password = str(body.get('password') or '')
+    if len(password) > 200:
+        return 400, {'error': 'Mot de passe trop long'}
     user = get_user(email) if valid_email(email) else None
-    if not user or not verify_password(password, user.get('salt', ''), user.get('hash', '')):
+    if not user:
+        burn_password_check(password)
+        return 401, {'error': 'E-mail ou mot de passe incorrect'}
+    if not verify_password(password, user.get('salt', ''), user.get('hash', '')):
         return 401, {'error': 'E-mail ou mot de passe incorrect'}
     if not user.get('verified', True):
         return 403, {'error': 'Confirme ton adresse e-mail d’abord', 'needsVerification': True, 'email': user['email']}
@@ -530,6 +555,8 @@ def do_reset(handler):
     password = str(body.get('password') or '')
     if len(password) < 10:
         return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
+    if len(password) > 200:
+        return 400, {'error': 'Mot de passe trop long'}
     user = get_user(email)
     if not user or not hmac.compare_digest(hashlib.sha256(recovery.encode()).hexdigest(), str(user.get('recoveryHash', ''))):
         return 401, {'error': 'E-mail ou code de secours incorrect'}

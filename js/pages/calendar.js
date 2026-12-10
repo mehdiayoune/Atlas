@@ -1,10 +1,10 @@
 // pages/calendar.js — calendrier mensuel + agenda + événements
 import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, formatDateShortFr, formatISODate, startOfWeek, FR_DAYS_SHORT, FR_DAYS, FR_MONTHS, pickColor, readFileAsText } from '../core.js';
-import { parsePlan, describePlan } from '../planParse.js';
+import { parsePlan, describePlan, planConfidence } from '../planParse.js';
 import { askAssistant } from '../assistant.js';
 import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed } from '../store.js';
 import { icon } from '../icons.js';
-import { emptyState, openModal, field, input, textarea, select, toast, formData, confirmDialog } from '../components.js';
+import { emptyState, openModal, field, input, textarea, select, toast, formData, confirmDialog, toastUndo } from '../components.js';
 import { navigate } from '../router.js';
 import { createTaskModal } from './tasks.js';
 import { createReminderModal } from '../reminders.js';
@@ -199,6 +199,7 @@ export function eventFormModal(event = null, presetDate = '', options = {}) {
         phrase.focus();
       }));
       if (focusPhrase) setTimeout(() => phrase?.focus(), 60);
+      if (options.phrase && phrase) { phrase.value = options.phrase; phrase.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => phrase.focus(), 60); }
       const aiButton = overlay.querySelector('#plan-ai');
       let cooldownUntil = Number(localStorage.getItem('atlas-ai-cooldown-v1') || 0);
       const applyCooldown = () => {
@@ -392,6 +393,11 @@ export function renderCalendar(params = {}, query = {}) {
 
   const output = `
   <div class="page calendar-page">
+    <form class="calendar-express" id="calendar-express">
+      <input class="input" id="calendar-express-input" placeholder="En une phrase : « cours mardi 14h toutes les semaines »" aria-label="Décrire un événement en une phrase" autocomplete="off">
+      <button class="btn btn-primary btn-sm" type="submit">Ajouter</button>
+    </form>
+    <p class="muted small calendar-express-preview" id="calendar-express-preview" aria-live="polite"></p>
     <div class="page-toolbar">
       <div class="toolbar-left">
         <div class="calendar-nav">
@@ -477,6 +483,43 @@ export function mountCalendar(root, params = {}, query = {}) {
     else if (action === 'add-task') createTaskModal({ dueDate: btn.dataset.date || query.day || todayStr() });
     else if (action === 'toggle-task') toggleTask(btn.dataset.id);
     else if (action === 'import-schedule') importScheduleModal();
+  });
+
+  // Ajout express : une phrase, Entrée, l’événement est créé. L’IA n’est appelée que si la phrase est incomplète.
+  const expressForm = root.querySelector('#calendar-express');
+  const expressInput = root.querySelector('#calendar-express-input');
+  const expressPreview = root.querySelector('#calendar-express-preview');
+  expressInput?.addEventListener('input', () => {
+    const raw = expressInput.value.trim();
+    if (expressPreview) expressPreview.textContent = raw ? describePlan(parsePlan(raw)) : '';
+  });
+  expressForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const raw = (expressInput?.value || '').trim();
+    if (!raw) return;
+    const submit = expressForm.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
+    let plan = parsePlan(raw);
+    let usedAi = false;
+    try {
+      if (!planConfidence(plan)) {
+        if (expressPreview) expressPreview.textContent = 'Je réfléchis…';
+        try {
+          const context = getState().events.filter((item) => item.date >= todayStr()).slice(0, 10).map((item) => ({ title: item.title, date: item.date, time: item.startTime || '' }));
+          const aiPlan = await askAssistant(raw, context);
+          if (aiPlan.action === 'add_event') { plan = { ...aiPlan, note: plan.note || '' }; usedAi = true; }
+        } catch { /* on garde la compréhension locale */ }
+      }
+      const hasWhen = usedAi || plan.explicit?.date || plan.explicit?.time || plan.explicit?.repeat;
+      if (!plan.title || !hasWhen) {
+        eventFormModal(null, todayStr(), { focusPhrase: true, phrase: raw });
+        return;
+      }
+      const created = createEvent({ title: plan.title, date: plan.date || todayStr(), startTime: plan.startTime || '', endTime: plan.endTime || '', repeat: plan.repeat || 'none', repeatDays: plan.repeatDays || [], description: plan.note || '' });
+      if (expressInput) expressInput.value = '';
+      if (expressPreview) expressPreview.textContent = '';
+      toastUndo(`Ajouté : ${created.title}`, () => deleteEvent(created.id), 6000);
+    } finally { if (submit) submit.disabled = false; }
   });
 
   // clavier calendrier : flèches, Home/End, PageUp/PageDown, Entrée

@@ -138,8 +138,17 @@ assert sent.get('to') == email2 and sent.get('code'), sent
 status, data = call('/api/atlas?action=login', 'POST', {'email': email2, 'password': password})
 assert status == 403 and data.get('needsVerification') is True, (status, data)
 
-status, _ = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': '000000' if sent['code'] != '000000' else '111111'})
+wrong = '000000' if sent['code'] != '000000' else '111111'
+for _ in range(5):
+    status, _ = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': wrong})
+    assert status == 401, status
+
+# le code est invalidé après 5 essais
+status, _ = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': sent['code']})
 assert status == 401, status
+
+status, _ = call('/api/atlas?action=resend', 'POST', {'email': email2})
+assert status == 200, status
 
 status, data = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': sent['code']})
 assert status == 200 and data.get('token'), (status, data)

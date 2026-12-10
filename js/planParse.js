@@ -39,6 +39,7 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
 
   // Plusieurs jours par semaine : « tous les samedi et dimanche ».
   let dateFound = false;
+  let dateExplicit = false;
   const WEEK_NAMES = 'lundis?|mardis?|mercredis?|jeudis?|vendredis?|samedis?|dimanches?';
   const WEEK_RE = new RegExp(`\\b(${WEEK_NAMES})\\b`, 'gi');
   const dayWords = [...text.matchAll(WEEK_RE)].map((m) => m[1].toLowerCase().replace(/s$/, ''));
@@ -48,14 +49,14 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     result.repeatDays = [...new Set(dayWords.map((day) => JS_DAYS[day]))].sort();
     result.date = nextWeekday(dayWords[0], today);
     text = text.replace(/\b(?:tous les|toutes les|chaque)\b/gi, ' ').replace(WEEK_RE, ' ');
-    dateFound = true;
+    dateFound = true; dateExplicit = true;
   }
   if (!dateFound && /\bweek-?end\b/i.test(text)) {
     result.repeat = 'weekly';
     result.repeatDays = [0, 6];
     result.date = nextWeekday('samedi', today);
     text = text.replace(/\bweek-?end\b/gi, ' ');
-    dateFound = true;
+    dateFound = true; dateExplicit = true;
   }
 
   // Vacances scolaires : ce n’est pas une règle de récurrence calculable ici, on la garde en note.
@@ -68,22 +69,22 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     [/\bapr[eè]s[- ]demain\b/i, addDays(today, 2)],
     [/\bdemain\b/i, addDays(today, 1)],
   ];
-  for (const [re, value] of simpleDates) { if (re.test(text)) { result.date = value; text = text.replace(re, ' '); dateFound = true; break; } }
+  for (const [re, value] of simpleDates) { if (re.test(text)) { result.date = value; text = text.replace(re, ' '); dateFound = true; dateExplicit = true; break; } }
   if (!dateFound) {
     const m = text.match(/\bdans\s+(\d+)\s+(jours?|semaines?)\b/i);
-    if (m) { result.date = addDays(today, Number(m[1]) * (/semaine/i.test(m[2]) ? 7 : 1)); text = text.replace(m[0], ' '); dateFound = true; }
+    if (m) { result.date = addDays(today, Number(m[1]) * (/semaine/i.test(m[2]) ? 7 : 1)); text = text.replace(m[0], ' '); dateFound = true; dateExplicit = true; }
   }
   if (!dateFound) {
     // Regex non globale : avec le drapeau g, match() perd les groupes de capture.
     const m = text.match(new RegExp(`\\b(${WEEK_NAMES})\\b`, 'i'));
-    if (m) { result.date = nextWeekday(m[1].toLowerCase().replace(/s$/, ''), today); text = text.replace(m[0], ' '); dateFound = true; }
+    if (m) { result.date = nextWeekday(m[1].toLowerCase().replace(/s$/, ''), today); text = text.replace(m[0], ' '); dateFound = true; dateExplicit = true; }
   }
   if (!dateFound) {
     const m = text.match(/\b(?:le\s+)?(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\b/);
     if (m) {
       const year = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : Number(today.slice(0, 4));
       result.date = `${year}-${pad(m[2])}-${pad(m[1])}`;
-      text = text.replace(m[0], ' '); dateFound = true;
+      text = text.replace(m[0], ' '); dateFound = true; dateExplicit = true;
     }
   }
   if (!dateFound) {
@@ -95,6 +96,7 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
       if (candidate < today) year++;
       result.date = `${year}-${pad(month)}-${pad(m[1])}`;
       text = text.replace(m[0], ' ');
+      dateExplicit = true;
     }
   }
 
@@ -153,7 +155,12 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
     .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, '')
     .trim();
 
-  return result;
+  return { ...result, explicit: { date: dateExplicit, time: !!result.startTime, repeat: result.repeat !== 'none' } };
+}
+
+// Une phrase est « comprise » si on a un titre ET au moins une indication de quand.
+export function planConfidence(plan) {
+  return !!(plan?.title && (plan.explicit?.date || plan.explicit?.time || plan.explicit?.repeat));
 }
 
 const DAY_NAMES = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
