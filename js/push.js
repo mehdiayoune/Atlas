@@ -81,6 +81,24 @@ export async function disablePushNotifications() {
   try { await api('disable', { method: 'POST' }); } catch { /* le serveur peut être absent */ }
 }
 
+// Diagnostic lisible : chaque condition nécessaire aux notifications fermées.
+export async function diagnosePush() {
+  const config = await api('config', { auth: false }).catch(() => ({}));
+  const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+  const subscription = registration?.pushManager ? await registration.pushManager.getSubscription().catch(() => null) : null;
+  const lines = [
+    ['HTTPS ou localhost', location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname), 'Ouvre Atlas sur son adresse https (Vercel).'],
+    ['Notifications gérées par ce navigateur', pushSupported(), 'Firefox iOS ou un vieux navigateur peut ne pas les gérer.'],
+    ['Permission accordée', 'Notification' in window && Notification.permission === 'granted', 'Autorise les notifications quand le navigateur le demande.'],
+    ['Application installée ou service worker actif', !!registration?.active, 'Installe Atlas sur l’écran d’accueil.'],
+    ['Abonnement push sur cet appareil', !!subscription, 'Appuie sur « Activer » dans les réglages.'],
+    ['Serveur : clés VAPID', !!config.vapidPublicKey, 'ATLAS_VAPID_PUBLIC / PRIVATE manquent sur Vercel.'],
+    ['Serveur : stockage', config.storage === true, 'ATLAS_REDIS_URL / TOKEN manquent sur Vercel.'],
+    ['Serveur : planificateur (QStash)', config.scheduler === true, 'QSTASH_TOKEN manque : les rappels ne partiront pas à l’heure exacte.'],
+  ];
+  return lines;
+}
+
 export async function testPushNotification() {
   try { return await api('test', { method: 'POST' }); }
   catch (error) {

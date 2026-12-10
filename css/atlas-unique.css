@@ -66,6 +66,8 @@
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; touch-action: manipulation; }
 [hidden] { display: none !important; } /* .form-row et .field écrasaient l’attribut hidden */
+/* Un enfant de grille a min-width: auto par défaut : un contenu large fait déborder la colonne. */
+.grid-2 > *, .grid-3 > *, .form-row > *, .stat-grid > *, .week-grid > *, .kanban > * { min-width: 0; }
 
 /* Confort réglable : taille du texte, densité, contraste, espacement des lignes. */
 html[data-text-scale='large'] { font-size: 17.5px; }
@@ -535,6 +537,12 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .recent-day.done .recent-day-label { color: var(--text); }
 .recent-day.done .recent-day-dot { background: var(--habit-color, var(--accent)); }
 .plan-assistant-actions { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.push-diagnostic { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.push-diagnostic li { display: flex; gap: 9px; align-items: flex-start; font-size: .86rem; }
+.push-diagnostic li > span { width: 18px; flex-shrink: 0; font-weight: 800; }
+.push-diagnostic li.ok > span { color: var(--success); }
+.push-diagnostic li.ko > span { color: var(--danger); }
+.push-diagnostic p { margin: 2px 0 0; }
 .calendar-express { display: flex; gap: 8px; margin-bottom: 6px; }
 .calendar-express .input { flex: 1; }
 .calendar-express-preview { min-height: 1.3em; margin-bottom: 12px; }

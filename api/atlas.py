@@ -1163,11 +1163,13 @@ def route(method: str, action: str, handler):
     if action == 'config':
         storage = bool(env('ATLAS_REDIS_URL') and env('ATLAS_REDIS_TOKEN'))
         email_verification = smtp_configured()
+        scheduler = qstash_enabled()
+        ai = bool(env('ATLAS_AI_URL') and env('ATLAS_AI_KEY'))
         try:
             public = vapid_public_key()
-            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage, 'emailVerification': email_verification}
+            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'ai': ai}
         except Exception:
-            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage, 'emailVerification': email_verification}
+            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'ai': ai}
     if action == 'health':
         return 200, {'ok': True}
     if action == 'register' and method == 'POST':

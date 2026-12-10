@@ -2,7 +2,7 @@
 import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr } from '../core.js';
 import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate } from '../store.js';
 import { loadSampleData } from '../seed.js';
-import { toast, confirmDialog } from '../components.js';
+import { toast, confirmDialog, openModal } from '../components.js';
 import { icon } from '../icons.js';
 import { kbd } from '../components.js';
 import { navigate, renderCurrent } from '../router.js';
@@ -10,7 +10,7 @@ import { requestNotificationPermission } from '../reminders.js';
 import { buildICS } from '../ics.js';
 import { openOnboarding } from '../onboarding.js';
 import { canInstall, promptInstall, installHint, openInstallGuide } from '../install.js';
-import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification } from '../push.js';
+import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification, diagnosePush } from '../push.js';
 import { accountStatus, openAccountModal } from '../account.js';
 import { forceUpdate } from '../update.js';
 import { openTour } from '../tour.js';
@@ -118,6 +118,7 @@ export function renderSettings() {
         <button class="btn btn-ghost btn-sm" type="button" data-action="test-push">Tester</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="disable-push">Désactiver</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="install-guide">Écran d’accueil</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="push-diagnostic">Diagnostic</button>
       </div>
     </section>
 
@@ -213,6 +214,11 @@ export function mountSettings(root) {
     if (action === 'request-notifications') { await requestNotificationPermission(); return; }
     if (action === 'open-onboarding') { openOnboarding(); return; }
     if (action === 'install-guide') { openInstallGuide(); return; }
+    if (action === 'push-diagnostic') {
+      const lines = await diagnosePush();
+      openModal(`<ul class="push-diagnostic">${lines.map(([label, ok, hint]) => `<li class="${ok ? 'ok' : 'ko'}"><span aria-hidden="true">${ok ? '✓' : '✗'}</span><div><strong>${escapeHtml(label)}</strong>${!ok && hint ? `<p class="muted small">${escapeHtml(hint)}</p>` : ''}</div></li>`).join('')}</ul><p class="muted small">Sur iPhone, installe Atlas sur l’écran d’accueil avant d’activer les notifications.</p>`, { title: 'Diagnostic des notifications' });
+      return;
+    }
     if (action === 'force-update') {
       if (await confirmDialog('Forcer la mise à jour ? Le cache de l’application sera vidé et la page rechargée. Tes données sont conservées.', { title: 'Forcer la mise à jour', confirmText: 'Forcer' })) await forceUpdate();
       return;
