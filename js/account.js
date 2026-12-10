@@ -5,6 +5,7 @@ import { getState, replaceState, onChange, exportJSON } from './store.js';
 import { openModal, toast, confirmDialog } from './components.js';
 import { downloadFile, todayStr } from './core.js';
 import { renderCurrent } from './router.js';
+import { mergeStates } from './syncMerge.js';
 
 const SESSION_KEY = 'atlas-session-v1';
 const SYNC_KEY = 'atlas-sync-v1';
@@ -67,35 +68,57 @@ export async function applyRemote(remote) {
   return true;
 }
 
+// Fusionne les deux versions (jamais « tout remplacer »), puis pousse le résultat.
 export async function syncNow() {
   if (!getSession()?.token) return { skipped: true };
   const remote = await fetchRemote();
-  const meta = syncMeta();
-  if (remote.state && (remote.revision || 0) > (meta.revision || 0)) { await applyRemote(remote); return { pulled: true, revision: remote.revision }; }
-  try { const pushed = await pushState(); return { pushed: true, revision: pushed.revision }; }
-  catch (error) { if (String(error.message).includes('autre appareil')) return { conflict: true }; throw error; }
+  if (!remote.state) { const pushed = await pushState(); return { pushed: true, revision: pushed.revision }; }
+
+  const remoteText = JSON.stringify(remote.state);
+  const localText = JSON.stringify(getState());
+  const merged = mergeStates(getState(), remote.state);
+  const mergedText = JSON.stringify(merged);
+
+  if (mergedText === remoteText) {
+    if (localText !== remoteText) { replaceState(remote.state); }
+    setSyncMeta({ ...syncMeta(), revision: remote.revision || 0, lastSyncAt: new Date().toISOString(), dirty: false });
+    return { pulled: localText !== remoteText, revision: remote.revision };
+  }
+
+  replaceState(merged);
+  setSyncMeta({ ...syncMeta(), revision: remote.revision || 0 });
+  try {
+    const pushed = await pushState();
+    return { merged: true, revision: pushed.revision };
+  } catch (error) {
+    if (String(error.message).includes('autre appareil')) return { conflict: true };
+    throw error;
+  }
 }
 
 export function scheduleAccountSync() {
   if (!getSession()?.token) return;
   setSyncMeta({ ...syncMeta(), dirty: true });
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => { pushState().catch(() => {}); }, 30000);
+  syncTimer = setTimeout(async () => {
+    try {
+      const remote = await fetchRemote();
+      // Ne pas pousser par-dessus une version distante plus récente : on fusionnera au retour.
+      if ((remote.revision || 0) > (syncMeta().revision || 0)) { toast('Des changements t’attendent sur ton compte : synchronise depuis Compte.', 'info', 6000); return; }
+      await pushState();
+    } catch { /* hors ligne : on réessaiera */ }
+  }, 30000);
 }
 
-// Récupère les changements d’un autre appareil sans écraser ce qui n’a pas encore été envoyé.
+// Récupère les changements d’un autre appareil en fusionnant, sans écraser.
 export async function pullRemoteIfNewer() {
   if (!getSession()?.token) return { skipped: true };
   const remote = await fetchRemote();
   const meta = syncMeta();
   if (!remote.state || (remote.revision || 0) <= (meta.revision || 0)) return { upToDate: true };
-  if (meta.dirty) {
-    toast('Des changements existent sur ton compte et ici : ouvre Compte et synchronisation.', 'info', 6000);
-    return { needsChoice: true, revision: remote.revision };
-  }
-  await applyRemote(remote);
-  toast('Carnet mis à jour depuis ton compte', 'success');
-  return { pulled: true, revision: remote.revision };
+  const result = await syncNow();
+  if (result.merged || result.pulled) toast('Carnet fusionné avec ton compte', 'success');
+  return result;
 }
 
 export function wireAccountSync() {
@@ -207,7 +230,8 @@ export function openAccountModal() {
   function choiceView(remote) {
     return `
       <div class="account-choice">
-        <p><strong>Cet appareil et le compte contiennent tous les deux des données.</strong> Choisis quoi garder : l’autre version sera remplacée (une sauvegarde JSON est téléchargée avant).</p>
+        <p><strong>Cet appareil et le compte contiennent tous les deux des données.</strong> Le plus sûr est de fusionner. Sinon, choisis quoi garder : l’autre version sera remplacée (une sauvegarde JSON est téléchargée avant).</p>
+        <div class="settings-actions"><button class="btn btn-primary btn-sm" type="button" data-account="merge">Fusionner les deux (recommandé)</button></div>
         <div class="account-choice-grid">
           <div><span class="field-label">Cet appareil</span><p class="muted small">${escapeHtml(countsLine(getState()))}</p><button class="btn btn-ghost btn-sm" type="button" data-account="keep-local">Garder cet appareil</button></div>
           <div><span class="field-label">Le compte</span><p class="muted small">${escapeHtml(countsLine(remote.state))}</p><button class="btn btn-primary btn-sm" type="button" data-account="keep-remote">Récupérer le compte</button></div>
@@ -243,6 +267,13 @@ export function openAccountModal() {
   }
 
   function bindChoice(remote) {
+    panel.querySelector('[data-account="merge"]')?.addEventListener('click', async () => {
+      downloadFile(`atlas-avant-synchro-${todayStr()}.json`, exportJSON());
+      replaceState(mergeStates(getState(), remote.state));
+      setSyncMeta({ ...syncMeta(), revision: remote.revision || 0 });
+      try { await pushState(); toast('Les deux versions ont été fusionnées', 'success'); close(); renderCurrent(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
     panel.querySelector('[data-account="keep-local"]')?.addEventListener('click', async () => {
       downloadFile(`atlas-avant-synchro-${todayStr()}.json`, exportJSON());
       setSyncMeta({ ...syncMeta(), revision: remote.revision || 0 });
@@ -256,7 +287,7 @@ export function openAccountModal() {
 
   function bindSignedIn() {
     panel.querySelector('[data-account="sync"]')?.addEventListener('click', async () => {
-      try { const result = await syncNow(); if (result.pulled) { toast('Données du compte récupérées', 'success'); close(); renderCurrent(); } else if (result.conflict) { toast('Modifié ailleurs : utilise « Récupérer le compte ».', 'warning', 6000); } else { toast('Synchronisé', 'success'); render(); } }
+      try { const result = await syncNow(); if (result.pulled) { toast('Données du compte récupérées', 'success'); close(); renderCurrent(); } else if (result.merged) { toast('Fusionné avec le compte', 'success'); render(); } else if (result.conflict) { toast('Modifié ailleurs : relance la synchronisation.', 'warning', 6000); } else { toast('Synchronisé', 'success'); render(); } }
       catch (error) { toast(error.message, 'warning', 6000); }
     });
     panel.querySelector('[data-account="push"]')?.addEventListener('click', async () => {

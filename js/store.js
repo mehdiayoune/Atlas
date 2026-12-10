@@ -3,6 +3,7 @@ import { uid, nowIso, todayStr, addDays, pickColor, clamp, formatISODate, safeCo
 
 const KEY = 'atlas-os-v1';
 const STORAGE_VERSION = 1;
+const STATE_COLLECTIONS = ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews'];
 
 // ---------- état ----------
 export function defaultState() {
@@ -54,6 +55,7 @@ export function defaultState() {
     activities: [],
     focusSessions: [],
     reviews: [],
+    tombstones: [], // suppressions, pour que la synchronisation ne ressuscite pas un élément
   };
 }
 
@@ -64,9 +66,10 @@ function normalizeState(raw) {
   s.profile = { ...base.profile, ...(raw.profile || {}) };
   s.profile.accent = safeColor(s.profile.accent, '#9b7cff');
   s.settings = { ...base.settings, ...(raw.settings || {}) };
-  for (const key of ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews']) {
+  for (const key of STATE_COLLECTIONS) {
     if (!Array.isArray(s[key])) s[key] = [];
   }
+  s.tombstones = (Array.isArray(s.tombstones) ? s.tombstones : []).filter((t) => t && t.id).map((t) => ({ id: String(t.id), at: String(t.at || '') })).slice(0, 2000);
   const list = (value) => (Array.isArray(value) ? value : []);
   // réparations : un import malformé ne doit pas casser une page plus tard
   s.habits = s.habits.filter((h) => h && typeof h === 'object').map((h) => ({ target: 1, weekDays: [0, 1, 2, 3, 4, 5, 6], logs: {}, frequency: 'daily', emoji: '🔁', color: '#7c5cff', description: '', createdAt: nowIso(), archived: false, ...h, color: safeColor(h.color, '#7c5cff'), logs: (h && typeof h.logs === 'object' && h.logs) || {} }));
@@ -114,7 +117,23 @@ export function save() {
   emit();
 }
 
-export function mutate(fn) { const result = fn(state); save(); return result; }
+function snapshotIds(s) {
+  const map = {};
+  for (const key of STATE_COLLECTIONS) map[key] = new Set((s[key] || []).map((item) => item?.id).filter(Boolean));
+  return map;
+}
+
+function recordTombstones(before) {
+  const existing = new Map((state.tombstones || []).map((t) => [t.id, t.at]));
+  let changed = false;
+  for (const key of STATE_COLLECTIONS) {
+    const remaining = new Set((state[key] || []).map((item) => item?.id));
+    for (const id of before[key]) if (!remaining.has(id)) { existing.set(id, nowIso()); changed = true; }
+  }
+  if (changed) state.tombstones = [...existing].map(([id, at]) => ({ id, at })).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2000);
+}
+
+export function mutate(fn) { const before = snapshotIds(state); const result = fn(state); recordTombstones(before); save(); return result; }
 
 // Mutation silencieuse : persiste sans déclencher un re-rendu global (édition en cours, frappe…)
 export function mutateSilent(fn) {
@@ -572,6 +591,7 @@ export function updateHabit(id, patch = {}) {
     const h = s.habits.find((x) => x.id === id);
     if (!h) return null;
     Object.assign(h, patch);
+    h.updatedAt = nowIso();
     pushActivity(s, 'habit', `Habitude mise à jour : ${h.name}`, { id });
     return h;
   });
@@ -594,6 +614,7 @@ export function setHabitDay(id, dateStr, count) {
     const raw = Math.round(Number(count) || 0); const n = raw === -1 ? -1 : Math.max(0, raw);
     if (n === 0) delete h.logs[dateStr];
     else h.logs[dateStr] = n;
+    h.updatedAt = nowIso();
   });
 }
 
@@ -882,6 +903,7 @@ export function updateEvent(id, patch = {}) {
     const e = s.events.find((x) => x.id === id);
     if (!e) return null;
     Object.assign(e, patch);
+    e.updatedAt = nowIso();
     return e;
   });
 }

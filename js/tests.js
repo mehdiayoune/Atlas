@@ -7,6 +7,7 @@ import { parseICS } from './ics.js';
 import { buildBriefing, briefingSummary } from './briefing.js';
 import { parsePlan } from './planParse.js';
 import { expandEventDates } from './events.js';
+import { mergeStates } from './syncMerge.js';
 import * as store from './store.js';
 
 let passed = 0; let failed = 0; const failures = [];
@@ -46,6 +47,18 @@ const TESTS = [
   test('ICS import : récurrence hebdomadaire BYDAY + COUNT', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e@f\nDTSTART:20261207T080000\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4\nSUMMARY:TP\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); eq(r.events.map((e) => e.date).join(','), '2026-12-07,2026-12-09,2026-12-14,2026-12-16'); }),
   test('ICS import : TZID converti dans le fuseau local', () => { const ics = 'BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:tz@x\nDTSTART;TZID=America/New_York:20261209T080000\nSUMMARY:Cours\nEND:VEVENT\nEND:VCALENDAR'; const r = parseICS(ics, { rangeStart: '2026-12-01', rangeEnd: '2026-12-31' }); const e = r.events[0]; eq(new Date(`${e.date}T${e.startTime}:00`).toISOString(), new Date(Date.UTC(2026, 11, 9, 13, 0)).toISOString()); }),
   test('Plan en une phrase : plusieurs jours par semaine', () => { const p = parsePlan('travail de 9h à 18h tous les samedi et dimanche', { today: '2026-12-09' }); eq(p.repeat, 'weekly'); eq(p.repeatDays.join(','), '0,6'); eq(p.title, 'travail'); eq(p.startTime, '09:00'); eq(p.endTime, '18:00'); }),
+  test('Fusion par entité : union, version récente, pierres tombales', () => {
+    const local = { version: 1, profile: { name: 'L' }, settings: { simpleMode: true }, tasks: [{ id: 'a', title: 'A local', updatedAt: '2026-12-09T10:00:00Z' }, { id: 'b', title: 'B local', updatedAt: '2026-12-09T10:00:00Z' }], notes: [], tombstones: [{ id: 'c', at: '2026-12-10T00:00:00Z' }] };
+    const remote = { version: 1, profile: { name: 'R' }, settings: { simpleMode: false }, tasks: [{ id: 'a', title: 'A remote', updatedAt: '2026-12-09T09:00:00Z' }, { id: 'c', title: 'C remote', updatedAt: '2026-12-09T09:00:00Z' }, { id: 'd', title: 'D remote', updatedAt: '2026-12-09T09:00:00Z' }], notes: [{ id: 'n', title: 'N', updatedAt: '2026-12-09T09:00:00Z' }], tombstones: [{ id: 'b', at: '2026-12-09T11:00:00Z' }] };
+    const merged = mergeStates(local, remote);
+    eq(merged.tasks.find((t) => t.id === 'a').title, 'A local');
+    eq(merged.tasks.some((t) => t.id === 'b'), false);
+    eq(merged.tasks.some((t) => t.id === 'c'), false);
+    eq(merged.tasks.some((t) => t.id === 'd'), true);
+    eq(merged.notes.length, 1);
+    eq(merged.profile.name, 'L');
+    eq(merged.settings.simpleMode, true);
+  }),
   test('Récurrence partagée : mensuel sans dérive + jours multiples', () => {
     eq(expandEventDates({ date: '2026-01-31', repeat: 'monthly' }, { from: '2026-01-01', to: '2026-05-31' }).join(','), '2026-01-31,2026-02-28,2026-03-31,2026-04-30,2026-05-31');
     eq(expandEventDates({ date: '2026-12-12', repeat: 'weekly', repeatDays: [6, 0] }, { from: '2026-12-12', to: '2026-12-20' }).join(','), '2026-12-12,2026-12-13,2026-12-19,2026-12-20');
