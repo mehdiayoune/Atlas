@@ -18,7 +18,7 @@ import { renderSettings, mountSettings } from './pages/settings.js';
 import { renderHelp, mountHelp } from './pages/help.js';
 
 import { renderShell, setPageTitle, setActiveNav, titleForPath, updateSidebarProfile, updateThemeToggle, updateNotificationBadge } from './layout.js';
-import { parseRoute, matchPath, navigate, setRenderer, redirectLegacyHash } from './router.js';
+import { parseRoute, matchPath, navigate, setRenderer, redirectLegacyHash, renderWithTransition } from './router.js';
 import { getState, setProfile, setSettings, onChange, undoLast, replaceState, STORAGE_KEY } from './store.js';
 import { escapeHtml, todayStr } from './core.js';
 import { closeAllModals, toast } from './components.js';
@@ -376,12 +376,12 @@ function boot() {
 
   setRenderer(renderCurrent);
   redirectLegacyHash();
-  window.addEventListener('popstate', () => renderCurrent());
+  window.addEventListener('popstate', () => renderWithTransition());
   // Compatibilité : un ancien lien (ou du code qui pose location.hash) est converti en URL propre.
   window.addEventListener('hashchange', () => {
     if (!location.hash.startsWith('#/')) return;
     history.replaceState({}, '', location.hash.slice(1));
-    renderCurrent();
+    renderWithTransition();
   });
   document.addEventListener('keydown', onGlobalKeydown);
   document.addEventListener('pointerdown', onInteractionFeedback);

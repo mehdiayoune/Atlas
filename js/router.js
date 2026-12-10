@@ -5,6 +5,15 @@ export function setRenderer(fn) { renderer = fn; }
 export function refresh() { renderCurrent(); }
 export function renderCurrent() { if (renderer) renderer(); }
 
+// Transition native entre deux pages (progressive enhancement).
+export function renderWithTransition() {
+  const reduce = document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const tourOpen = !!document.querySelector('.tour-overlay');
+  if (!document.startViewTransition || reduce || tourOpen) { renderCurrent(); return; }
+  try { document.startViewTransition(() => renderCurrent()); }
+  catch { renderCurrent(); }
+}
+
 export function parseRoute() {
   let path = location.pathname || '/';
   if (path.endsWith('/index.html')) path = path.slice(0, -'/index.html'.length) || '/';
@@ -51,9 +60,11 @@ export function navigate(path, { replace = false, query = null } = {}) {
   if (query) target += buildQuery(query);
   const current = location.pathname + location.search;
   if (current === target) { renderCurrent(); return; }
+  const pathChanged = target.split('?')[0] !== location.pathname;
   if (replace) history.replaceState({}, '', target);
   else history.pushState({}, '', target);
-  renderCurrent();
+  if (pathChanged) renderWithTransition();
+  else renderCurrent();
 }
 
 export function navigateQuery(patch = {}, baseQuery = {}) {

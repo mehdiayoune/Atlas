@@ -682,6 +682,27 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .atlas-press { transform: scale(.97); }
 .click-ripple { border-radius: 50%; }
 
+/* ---------- finitions de mouvement et de composition ---------- */
+:root { --dur-1: .14s; --dur-2: .22s; --dur-3: .34s; }
+
+h1, h2, h3, h4 { text-wrap: balance; }
+p, li { text-wrap: pretty; }
+html { scrollbar-gutter: stable; }
+
+.nav-item.active .nav-icon { animation: nav-pop .32s var(--ease-spring); }
+@keyframes nav-pop { 0% { transform: scale(.88); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.modal { transition: transform .28s var(--ease-spring); }
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation: vt-out .16s var(--ease) both; }
+  ::view-transition-new(root) { animation: vt-in .26s var(--ease) both; }
+  @keyframes vt-out { to { opacity: 0; transform: translateY(-4px); } }
+  @keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+
+  .content-enter .progress-fill { animation: grow .55s var(--ease) both; transform-origin: left; }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1000px) {
   .day-hero { grid-template-columns: 1fr; }
