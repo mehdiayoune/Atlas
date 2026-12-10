@@ -3,7 +3,7 @@ import { renderDashboard, mountDashboard, openGuidedStart, openDailyRitual } fro
 import { renderProjects, mountProjects, renderProject, mountProject } from './pages/projects.js';
 import { renderTasks, mountTasks, renderTaskDetail, mountTaskDetail } from './pages/tasks.js';
 import { renderKanban, mountKanban } from './pages/kanban.js';
-import { renderCalendar, mountCalendar } from './pages/calendar.js';
+import { renderCalendar, mountCalendar, requestPlanAssistant } from './pages/calendar.js';
 import { renderHabits, mountHabits, renderHabit, mountHabit } from './pages/habits.js';
 import { renderJournal, mountJournalList, renderJournalDay, mountJournalDay } from './pages/journal.js';
 import { renderNotes, mountNotes, renderNote, mountNote } from './pages/notes.js';
@@ -294,6 +294,7 @@ function registerAtlasCommands() {
     { id: 'add-journal', label: 'Écrire le journal', hint: 'Journal', icon: 'journal', keywords: 'journal aujourdhui', run: () => navigate('/journal/' + todayStr()) },
     { id: 'add-habit', label: 'Nouvelle habitude', hint: 'Habitudes', icon: 'habits', keywords: 'ajouter habitude', run: () => openQuickAdd('habit') },
     { id: 'add-event', label: 'Nouvel événement', hint: 'Calendrier', icon: 'calendar', keywords: 'ajouter event evenement', run: () => openQuickAdd('event') },
+    { id: 'plan-assistant', label: 'Planifier en une phrase', hint: 'Assistant', icon: 'sunrise', keywords: 'assistant ia phrase planifier evenement calendrier naturel', run: () => { requestPlanAssistant(); navigate('/calendar'); } },
     { id: 'add-goal', label: 'Nouvel objectif', hint: 'Objectifs', icon: 'goals', keywords: 'ajouter objectif', run: () => openQuickAdd('goal') },
     { id: 'add-reminder', label: 'Nouveau rappel', hint: 'Notifications', icon: 'bell', keywords: 'rappel notification snooze digest', run: () => createReminderModal() },
     { id: 'reminders', label: 'Rappels & notifications', hint: 'Suivi', icon: 'bell', keywords: 'rappel notification digest snooze', run: () => navigate('/reminders') },

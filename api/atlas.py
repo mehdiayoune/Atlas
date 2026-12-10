@@ -802,13 +802,14 @@ def do_assistant(handler):
             break
         except AIError as exc:
             # Premier appel à froid ou modèle gratuit momentanément saturé : une seconde chance.
-            if attempt == 0 and exc.status in (0, 429, 500, 502, 503, 504):
+            # 429 = quota : réessayer consommerait encore le quota, donc on s’arrête.
+            if attempt == 0 and exc.status in (0, 500, 502, 503, 504):
                 time.sleep(1.5)
                 continue
             messages = {
                 401: 'La clé IA est refusée.', 403: 'La clé IA est refusée.',
                 404: 'Le modèle IA est introuvable.',
-                429: 'Le service IA est saturé ou le quota est atteint.',
+                429: 'Le quota IA gratuit est atteint. Réessaie plus tard ou change de modèle.',
             }
             return 502, {'error': messages.get(exc.status, 'Le service IA ne répond pas')}
     if response is None:

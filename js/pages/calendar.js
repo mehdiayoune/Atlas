@@ -129,8 +129,13 @@ function renderDayPanel(date, s) {
   </section>`;
 }
 
+// Demande d’ouverture de l’assistant depuis la palette (sans écouteur global qui s’accumule).
+let planAssistantRequested = false;
+export function requestPlanAssistant() { planAssistantRequested = true; }
+
 // ============ formulaire événement ============
-export function eventFormModal(event = null, presetDate = '') {
+export function eventFormModal(event = null, presetDate = '', options = {}) {
+  const { focusPhrase = false } = options;
   const isEdit = !!event;
   const e = event || {};
   const projects = getState().projects.filter((p) => p.status !== 'archived');
@@ -140,6 +145,11 @@ export function eventFormModal(event = null, presetDate = '') {
         <input class="input" id="plan-phrase" placeholder="Ex. cours de maths mardi 14h pendant 1h toutes les semaines" autocomplete="off">
         <span class="field-hint" id="plan-preview">Titre, date, heure et fréquence se remplissent tout seuls.</span>
       </label>
+      <div class="chip-row plan-examples" aria-label="Exemples de phrases">
+        <button class="chip chip-btn" type="button" data-plan-example="cours de maths mardi 14h pendant 1h toutes les semaines">Cours mardi 14h</button>
+        <button class="chip chip-btn" type="button" data-plan-example="dentiste demain 9h30">Dentiste demain 9h30</button>
+        <button class="chip chip-btn" type="button" data-plan-example="réunion 12 décembre 10h à 11h">Réunion 12 déc. 10h–11h</button>
+      </div>
       <div class="plan-assistant-actions"><button class="btn btn-ghost btn-sm" type="button" id="plan-ai">Interpréter avec l’IA</button></div>
       ${field('Titre', input('title', e.title || '', { required: true, placeholder: 'Nom de l’événement' }))}
       <div class="form-row">
@@ -182,6 +192,13 @@ export function eventFormModal(event = null, presetDate = '') {
         if (!raw) { if (preview) preview.textContent = 'Titre, date, heure et fréquence se remplissent tout seuls.'; return; }
         applyPlan(parsePlan(raw));
       });
+      overlay.querySelectorAll('[data-plan-example]').forEach((chip) => chip.addEventListener('click', () => {
+        if (!phrase) return;
+        phrase.value = chip.dataset.planExample || '';
+        phrase.dispatchEvent(new Event('input', { bubbles: true }));
+        phrase.focus();
+      }));
+      if (focusPhrase) setTimeout(() => phrase?.focus(), 60);
       overlay.querySelector('#plan-ai')?.addEventListener('click', async () => {
         const raw = (phrase?.value || '').trim(); if (!raw) return;
         const button = overlay.querySelector('#plan-ai');
@@ -353,11 +370,11 @@ export function renderCalendar(params = {}, query = {}) {
   const titleLabel = view === 'week'
     ? `${formatDateShortFr(weekStart)} → ${formatDateShortFr(weekEnd)}`
     : view === 'agenda'
-      ? 'Les 21 prochains jours'
+      ? `${formatDateShortFr(selectedDay)} → ${formatDateShortFr(addDays(selectedDay, 20))}`
       : monthLabel;
 
   let viewHtml = '';
-  if (view === 'agenda') viewHtml = renderAgenda(s);
+  if (view === 'agenda') viewHtml = renderAgenda(s, selectedDay);
   else if (view === 'week') viewHtml = renderWeek(selectedDay, s);
   else viewHtml = `<div class="grid-calendar"><div class="card calendar-card">${gridHtml}</div><div class="calendar-side">${renderDayPanel(selectedDay, s)}</div></div>`;
 
@@ -366,9 +383,9 @@ export function renderCalendar(params = {}, query = {}) {
     <div class="page-toolbar">
       <div class="toolbar-left">
         <div class="calendar-nav">
-          <button class="icon-btn" data-action="prev-month" aria-label="${view === 'week' ? 'Semaine précédente' : 'Mois précédent'}">${icon('chevron-left')}</button>
+          <button class="icon-btn" data-action="prev-month" aria-label="${view === 'week' ? 'Semaine précédente' : view === 'agenda' ? '21 jours précédents' : 'Mois précédent'}">${icon('chevron-left')}</button>
           <h2 class="calendar-title" aria-live="polite">${escapeHtml(titleLabel)}</h2>
-          <button class="icon-btn" data-action="next-month" aria-label="${view === 'week' ? 'Semaine suivante' : 'Mois suivant'}">${icon('chevron-right')}</button>
+          <button class="icon-btn" data-action="next-month" aria-label="${view === 'week' ? 'Semaine suivante' : view === 'agenda' ? '21 jours suivants' : 'Mois suivant'}">${icon('chevron-right')}</button>
         </div>
         <button class="btn btn-sm btn-ghost" data-action="go-today">Aujourd’hui</button>
       </div>
@@ -378,6 +395,7 @@ export function renderCalendar(params = {}, query = {}) {
           <button class="${view === 'week' ? 'active' : ''}" data-action="set-view" data-view="week">Semaine</button>
           <button class="${view === 'agenda' ? 'active' : ''}" data-action="set-view" data-view="agenda">Agenda</button>
         </div>
+        <button class="btn btn-ghost btn-sm" data-action="plan-assistant">${icon('sunrise')} Assistant</button>
         <button class="btn btn-ghost btn-sm" data-action="import-schedule">${icon('upload')} Emploi du temps</button>
         <button class="btn btn-primary btn-sm" data-action="add-event" data-date="${selectedDay}">${icon('plus')} Événement</button>
       </div>
@@ -397,12 +415,12 @@ function renderWeek(selectedDay, s) {
 
 function truncateChip(s, n = 14) { const str = String(s || ''); return str.length > n ? str.slice(0, n - 1) + '…' : str; }
 
-function renderAgenda(s) {
+function renderAgenda(s, startDate = todayStr()) {
   const today = todayStr();
   const days = [];
-  for (let i = 0; i < 21; i++) days.push(addDays(today, i));
+  for (let i = 0; i < 21; i++) days.push(addDays(startDate, i));
   const blocks = days.map((d) => ({ date: d, items: itemsForDate(d, s) })).filter((x) => x.items.length);
-  if (!blocks.length) return `<div class="card">${emptyState('calendar', 'Rien de prévu', 'Les 21 prochains jours sont libres.')}</div>`;
+  if (!blocks.length) return `<div class="card">${emptyState('calendar', 'Rien de prévu', `Du ${formatDateShortFr(startDate)} au ${formatDateShortFr(addDays(startDate, 20))} : rien pour l’instant.`)}</div>`;
   return `<div class="agenda-list">${blocks.map((b) => `
       <section class="card agenda-day">
         <h3>${escapeHtml(formatDateFr(b.date, true))} ${b.date === today ? '<span class="chip">Aujourd’hui</span>' : ''}</h3>
@@ -417,10 +435,12 @@ function renderAgenda(s) {
 export function mountCalendar(root, params = {}, query = {}) {
   const view = query.view || 'month';
   const selectedDay = query.day && /^\d{4}-\d{2}-\d{2}$/.test(query.day) ? query.day : todayStr();
+  if (planAssistantRequested) { planAssistantRequested = false; setTimeout(() => eventFormModal(null, selectedDay, { focusPhrase: true }), 0); }
 
   function goDate(date, viewOverride = view) { navigate('/calendar', { query: { day: date, month: date.slice(0, 7), view: viewOverride || '' } }); }
   function shiftMonth(delta) {
     if (view === 'week') { goDate(addDays(selectedDay, delta * 7)); return; }
+    if (view === 'agenda') { goDate(addDays(selectedDay, delta * 21)); return; }
     const monthKey = query.month || selectedDay.slice(0, 7);
     const [year, month] = monthKey.split('-').map(Number);
     const d = new Date(year, month - 1 + delta, 1);
@@ -438,6 +458,7 @@ export function mountCalendar(root, params = {}, query = {}) {
     else if (action === 'go-today') { const t = todayStr(); goDate(t); }
     else if (action === 'set-view') navigate('/calendar', { query: { ...query, view: btn.dataset.view } });
     else if (action === 'add-event') eventFormModal(null, btn.dataset.date || query.day || todayStr());
+    else if (action === 'plan-assistant') eventFormModal(null, query.day || selectedDay, { focusPhrase: true });
     else if (action === 'event-reminder') { const ev = getEvent(btn.dataset.id); if (ev) { let at = new Date(Date.now() + 3600000); if (ev.date) { at = new Date(`${ev.date}T${ev.startTime || '09:00'}:00`); at.setMinutes(at.getMinutes() - 15); } createReminderModal({ targetType: 'event', targetId: ev.id, title: `Rappel : ${ev.title}`, message: ev.description || '', at: at.toISOString() }); } }
     else if (action === 'edit-event') { const ev = getEvent(btn.dataset.id); if (ev) eventFormModal(ev); }
     else if (action === 'delete-event') { if (await confirmDialog('Supprimer cet événement ?', { title: 'Supprimer', danger: true, confirmText: 'Supprimer' })) { deleteEvent(btn.dataset.id); toast('Événement supprimé', 'success'); } }
