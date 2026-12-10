@@ -153,7 +153,19 @@ ATLAS_CRON_SECRET   déjà utilisé pour signer les jobs
 
 La clé du fournisseur ne va **jamais** dans le navigateur : l’app appelle `/api/atlas?action=assistant`, qui appelle le fournisseur.
 
-Fournisseur recommandé : **Groq** (gratuit, sans carte, compatible OpenAI).
+Fournisseurs gratuits (compatibles OpenAI, vérifiés en décembre 2026).
+
+**OpenRouter** (connexion GitHub, liste de modèles `:free` changeante) :
+
+```text
+ATLAS_AI_URL   https://openrouter.ai/api/v1/chat/completions
+ATLAS_AI_MODEL google/gemma-4-31b-it:free   (ou un autre id terminé par :free, visible sur openrouter.ai/models)
+ATLAS_AI_KEY   ta clé OpenRouter (openrouter.ai/keys)
+```
+
+Limites du gratuit OpenRouter : environ 20 requêtes/minute, 50/jour.
+
+**Groq** (si console.groq.com fonctionne chez toi) :
 
 ```text
 ATLAS_AI_URL   https://api.groq.com/openai/v1/chat/completions
