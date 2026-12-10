@@ -1,37 +1,37 @@
 /* ==========================================================================
-   Atlas — interface système, inspirée des principes HIG d’Apple
-   Clarté, respect du contenu, profondeur discrète, matériaux translucides
-   seulement pour la navigation, formes douces, typographie système.
-   Aucun asset, logo, police ou code repris d’Apple.
+   Atlas — carte marine et carnet de cartes
+   Encre profonde, parchemin, cuivre, verre de mer. Rose des vents discrète,
+   lignes de carte, serif éditoriale pour la voix, sans pour l’interface.
+   Aucun asset, logo, police ou code repris d’ailleurs.
    ========================================================================== */
 
 :root {
-  --bg: #f5f5f7;
-  --bg-2: #ffffff;
-  --panel: #ffffff;
-  --panel-2: #f2f2f7;
-  --panel-3: #e5e5ea;
-  --border: rgba(0, 0, 0, .09);
-  --border-strong: rgba(0, 0, 0, .18);
-  --text: #1d1d1f;
-  --muted: #515154;
-  --faint: #6e6e73;
-  --accent-2: #30d158;
+  --bg: #efeade;
+  --bg-2: #f7f3e8;
+  --panel: #fbf8ee;
+  --panel-2: #f1ebdc;
+  --panel-3: #e3dbc8;
+  --border: rgba(36, 42, 32, .14);
+  --border-strong: rgba(36, 42, 32, .28);
+  --text: #1d2a26;
+  --muted: #4f5c53;
+  --faint: #5d6a5d;
+  --accent-2: #2f6b5c;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-gradient: var(--accent);
-  --success: #248a3d;
-  --warning: #b25000;
-  --danger: #d70015;
-  --info: #0071e3;
-  --overdue: #d70015;
+  --success: #2f6b4f;
+  --warning: #8a5a00;
+  --danger: #a63a2e;
+  --info: #2b5f7a;
+  --overdue: #a63a2e;
   --radius: 18px;
   --radius-sm: 11px;
   --radius-lg: 24px;
-  --shadow: 0 18px 50px rgba(0, 0, 0, .14);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .05), 0 8px 24px rgba(0, 0, 0, .05);
+  --shadow: 0 18px 46px rgba(35, 38, 26, .14);
+  --shadow-sm: 0 1px 2px rgba(35, 38, 26, .06), 0 8px 22px rgba(35, 38, 26, .06);
   --shadow-glow: none;
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Segoe UI Variable Text', 'Segoe UI', system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-serif: var(--font);
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
   --mono: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace;
   --ease: cubic-bezier(.32, .72, 0, 1);
   --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
@@ -41,28 +41,29 @@
 }
 
 [data-theme='dark'] {
-  --bg: #000000;
-  --bg-2: #0b0b0d;
-  --panel: #1c1c1e;
-  --panel-2: #2c2c2e;
-  --panel-3: #3a3a3c;
-  --border: rgba(255, 255, 255, .10);
-  --border-strong: rgba(255, 255, 255, .20);
-  --text: #f5f5f7;
-  --muted: #a1a1a6;
-  --faint: #8e8e93;
-  --accent-2: #30d158;
+  --bg: #0b1618;
+  --bg-2: #0f1e21;
+  --panel: #132529;
+  --panel-2: #1a3035;
+  --panel-3: #244046;
+  --border: rgba(238, 231, 209, .12);
+  --border-strong: rgba(238, 231, 209, .26);
+  --text: #efe9d8;
+  --muted: #b2b8a8;
+  --faint: #8d9688;
+  --accent-2: #7fb3a3;
   --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --success: #30d158;
-  --warning: #ffd60a;
-  --danger: #ff453a;
-  --info: #64d2ff;
-  --overdue: #ff453a;
-  --shadow: 0 22px 60px rgba(0, 0, 0, .55);
-  --shadow-sm: 0 1px 0 rgba(255, 255, 255, .04), 0 8px 28px rgba(0, 0, 0, .35);
+  --success: #7fbf95;
+  --warning: #e0b45c;
+  --danger: #e08a7c;
+  --info: #8fb7cc;
+  --overdue: #e08a7c;
+  --shadow: 0 22px 60px rgba(0, 0, 0, .5);
+  --shadow-sm: 0 1px 0 rgba(255, 255, 255, .04), 0 8px 26px rgba(0, 0, 0, .32);
   color-scheme: dark;
 }
 
+.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; touch-action: manipulation; }
 [hidden] { display: none !important; } /* .form-row et .field écrasaient l’attribut hidden */
 /* iOS zoome tout seul quand un champ fait moins de 16 px : on garde 16 px sur mobile.
@@ -78,7 +79,7 @@ a:hover { color: var(--accent); }
 a.btn, a.nav-item, a.brand, a.card, a.chip, a.project-mini, a.search-result, a.upcoming-item, a.habit-card-link, a.mobile-nav-item, a.task-title, a.mobile-add, a.quiet-link { text-decoration: none; }
 a.btn:hover, a.nav-item:hover, a.project-mini:hover, a.search-result:hover, a.upcoming-item:hover, a.habit-card-link:hover { text-decoration: none; }
 
-h1, h2, h3, h4 { font-family: var(--font); letter-spacing: -.022em; font-weight: 650; line-height: 1.12; }
+h1, h2, h3, h4 { font-family: var(--font-serif); letter-spacing: -.018em; font-weight: 650; line-height: 1.14; }
 h1 { font-size: 2rem; } h2 { font-size: 1.5rem; } h3 { font-size: 1.08rem; }
 p { margin-bottom: .55em; }
 
@@ -250,6 +251,25 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
   background: var(--panel); border-color: var(--border); box-shadow: var(--shadow-sm);
 }
 .day-hero-copy { min-width: 0; }
+/* Lignes de carte, très discrètes, seulement dans le hero. */
+.day-hero { position: relative; overflow: hidden; }
+.day-hero::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 44px 44px;
+  opacity: .45;
+  -webkit-mask-image: radial-gradient(600px 420px at 88% 10%, #000, transparent 72%);
+  mask-image: radial-gradient(600px 420px at 88% 10%, #000, transparent 72%);
+}
+.day-hero > * { position: relative; z-index: 1; }
+.hero-date { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: .95rem; color: var(--muted); }
+.compass-rose { position: absolute; width: 230px; height: 230px; top: 46%; left: 50%; transform: translate(-50%, -50%); fill: none; stroke: var(--text); stroke-width: 1; opacity: .07; pointer-events: none; z-index: 0; }
+.compass-rose path { fill: var(--text); fill-opacity: .5; stroke: none; }
+.day-compass > *:not(.compass-rose) { position: relative; z-index: 1; }
+@media (max-width: 1000px) { .compass-rose { display: none; } }
+.brand { font-family: var(--font-serif); letter-spacing: -.02em; }
 .hero-date { font-size: .8rem; font-weight: 600; color: var(--faint); text-transform: capitalize; letter-spacing: -.01em; margin-bottom: 8px; }
 .day-hero h2 { font-size: clamp(2rem, 4.4vw, 3.4rem); line-height: 1.02; letter-spacing: -.045em; font-weight: 700; margin-bottom: 14px; }
 .day-question { display: block; margin-top: 10px; font-size: clamp(.95rem, 1.4vw, 1.1rem); font-weight: 400; letter-spacing: -.01em; color: var(--muted); }

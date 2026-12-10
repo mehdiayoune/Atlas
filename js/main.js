@@ -266,16 +266,26 @@ function contrastTextOn(color) {
   const contrastOnBlack = (luminance + .05) / .05; const contrastOnWhite = 1.05 / (luminance + .05); return contrastOnBlack > contrastOnWhite ? '#000000' : '#ffffff';
 }
 
+let themeSwitchTimer = null;
+
 export function applyTheme() {
   const s = getState();
   const root = document.documentElement;
-  root.dataset.theme = s.profile.theme === 'light' ? 'light' : 'dark';
+  const nextTheme = s.profile.theme === 'light' ? 'light' : 'dark';
+  // Pendant un changement de thème, on coupe les transitions de couleur :
+  // sinon le texte transite encore de l’ancien thème (fond déjà clair, texte sombre).
+  if (root.dataset.theme && root.dataset.theme !== nextTheme) {
+    root.classList.add('theme-switching');
+    clearTimeout(themeSwitchTimer);
+    themeSwitchTimer = setTimeout(() => root.classList.remove('theme-switching'), 220);
+  }
+  root.dataset.theme = nextTheme;
   root.style.setProperty('--accent', s.profile.accent || '#9b7cff');
   root.style.setProperty('--accent-contrast', contrastTextOn(s.profile.accent || '#9b7cff'));
   root.classList.toggle('reduce-motion', !!s.settings.reduceMotion);
   root.classList.toggle('glass-effects', !!s.settings.glassEffects);
   const themeColor = document.querySelector('meta[name="theme-color"]');
-  if (themeColor) themeColor.setAttribute('content', root.dataset.theme === 'light' ? '#f5f5f7' : '#000000');
+  if (themeColor) themeColor.setAttribute('content', root.dataset.theme === 'light' ? '#efeade' : '#0b1618');
   updateThemeToggle();
   updateSidebarProfile();
   updateNotificationBadge();

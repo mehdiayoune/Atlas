@@ -338,6 +338,11 @@ function renderSimpleDashboard(s) {
       </div>
 
       <aside class="day-compass" aria-label="Repères du jour">
+        <svg class="compass-rose" viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
+          <circle r="92"/><circle r="74"/>
+          <path d="M0-88 9-9 88 0 9 9 0 88-9 9-88 0-9-9Z"/>
+          <path d="M0-66 6-6 66 0 6 6 0 66-6 6-66 0-6-6Z" transform="rotate(45)"/>
+        </svg>
         <div class="compass-dial" style="--pct:${dayPct}" role="img" aria-label="${dayTotal ? `${dayPct} % du jour fait` : 'Rien de planifié aujourd’hui'}">
           <span class="compass-center"><strong>${dayTotal ? `${doneToday}/${dayTotal}` : 'libre'}</strong><small>${dayTotal ? 'du jour' : 'aujourd’hui'}</small></span>
         </div>
