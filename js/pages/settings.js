@@ -13,6 +13,7 @@ import { canInstall, promptInstall, installHint, openInstallGuide } from '../ins
 import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification } from '../push.js';
 import { accountStatus, openAccountModal } from '../account.js';
 import { forceUpdate } from '../update.js';
+import { openTour } from '../tour.js';
 
 const ACCENTS = [
   { name: 'Violet', value: '#9b7cff' },
@@ -137,6 +138,7 @@ export function renderSettings() {
       <p class="muted small">Refaire la prise en main, charger un exemple (ça remplace tout), ou repartir de zéro.</p>
       <div class="settings-actions">
         <button class="btn btn-ghost" type="button" data-action="open-onboarding">Refaire la prise en main</button>
+        <button class="btn btn-ghost" type="button" data-action="start-tour">Revoir le tutoriel</button>
         <button class="btn btn-ghost" type="button" data-action="force-update">Forcer la mise à jour</button>
         <button class="btn btn-ghost" type="button" data-action="install-pwa">${icon('download')} Installer Atlas</button>
         <button class="btn btn-ghost" data-action="load-sample">Charger des données d’exemple</button>
@@ -201,6 +203,7 @@ export function mountSettings(root) {
       return;
     }
     if (action === 'open-account') { openAccountModal(); return; }
+    if (action === 'start-tour') { openTour(); return; }
     if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
     if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }
     if (action === 'test-push') { if (pushStatus().level !== 'on') { toast('Active d’abord les notifications sur cet appareil.', 'warning'); return; } try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
