@@ -127,6 +127,11 @@ export function renderShell(appEl) {
       <button class="quick-add-btn" id="quick-add" type="button">${icon('plus')} <span>Ajouter</span> <kbd>N</kbd></button>
       <nav class="sidebar-nav" id="sidebar-nav">${navHtml}</nav>
       <div class="sidebar-footer">
+        <svg class="sidebar-compass" viewBox="-100 -100 200 200" aria-hidden="true" focusable="false">
+          <circle r="92"/><circle r="70"/>
+          <path d="M0-88 9-9 88 0 9 9 0 88-9 9-88 0-9-9Z"/>
+          <path d="M0-62 6-6 62 0 6 6 0 62-6 6-62 0-6-6Z" transform="rotate(45)"/>
+        </svg>
         <button class="user-chip" id="open-settings" type="button">
           <span class="avatar" id="sidebar-avatar">?</span>
           <span class="user-info">
