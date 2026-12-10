@@ -755,7 +755,12 @@ def sanitize_plan(plan: dict) -> dict:
     title = str(plan.get('title') or '').strip()[:200]
     if not title:
         return {'action': 'none'}
-    return {'action': 'add_event', 'title': title, 'date': date, 'startTime': start, 'endTime': end, 'repeat': repeat}
+    days = plan.get('repeatDays')
+    clean_days = sorted({int(x) for x in days if isinstance(x, (int, float)) and 0 <= int(x) <= 6}) if isinstance(days, list) else []
+    result = {'action': 'add_event', 'title': title, 'date': date, 'startTime': start, 'endTime': end, 'repeat': repeat}
+    if repeat == 'weekly' and clean_days:
+        result['repeatDays'] = clean_days
+    return result
 
 
 def do_assistant(handler):
@@ -782,7 +787,9 @@ def do_assistant(handler):
         'Tu es l’assistant de planification d’Atlas, une app française. '
         f'Aujourd’hui : {now_utc().date().isoformat()}. '
         'Réponds UNIQUEMENT par un objet JSON, sans texte autour. '
-        'Pour ajouter un événement : {"action":"add_event","title":"...","date":"YYYY-MM-DD","startTime":"HH:MM","endTime":"HH:MM","repeat":"none|daily|weekdays|weekly|monthly|yearly"}. '
+        'Pour ajouter un événement : {"action":"add_event","title":"...","date":"YYYY-MM-DD","startTime":"HH:MM","endTime":"HH:MM","repeat":"none|daily|weekdays|weekly|monthly|yearly","repeatDays":[0-6]}. '
+        'repeatDays est optionnel et ne sert que pour repeat=weekly, avec 0=dimanche, 1=lundi, … 6=samedi (ex. samedi et dimanche : [6,0]). '
+        'Les vacances scolaires ne sont pas une récurrence calculable : ne les invente pas, ignore-les ou mets-les dans le titre. '
         'Si tu ne comprends pas : {"action":"none"}. '
         'N’invente jamais une date passée pour une demande future. Ne supprime rien.'
         + (f'\nÉvénements à venir :\n{context_text}' if context_text else '')

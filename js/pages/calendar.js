@@ -22,6 +22,21 @@ function expandEventDates(event, horizonMonths = 18) {
   const today = todayStr();
   const rangeStart = addDays(today, -120);
   const limit = addMonths(today, horizonMonths);
+  if (repeat === 'weekly' && Array.isArray(event.repeatDays) && event.repeatDays.length) {
+    // Plusieurs jours par semaine : « samedi et dimanche ».
+    const dates = [];
+    let cursor = startOfWeek(event.date < rangeStart ? rangeStart : event.date);
+    let guard = 0;
+    while (cursor <= limit && guard++ < 600) {
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(cursor, i);
+        if (day < event.date) continue;
+        if (event.repeatDays.includes(new Date(day + 'T12:00:00').getDay())) dates.push(day);
+      }
+      cursor = addDays(cursor, 7);
+    }
+    return dates;
+  }
   const advance = (d) => {
     if (repeat === 'daily') return addDays(d, 1);
     if (repeat === 'weekdays') { let x = addDays(d, 1); while ([0, 6].includes(new Date(x + 'T12:00:00').getDay())) x = addDays(x, 1); return x; }
@@ -148,12 +163,15 @@ export function eventFormModal(event = null, presetDate = '') {
     onMount: (overlay, close) => {
       const form = overlay.querySelector('#event-form');
       const phrase = overlay.querySelector('#plan-phrase');
+      let repeatDays = Array.isArray(event?.repeatDays) ? event.repeatDays : [];
       const setField = (name, value) => { const el = form.querySelector(`[name="${name}"]`); if (el && value) el.value = value; };
       const applyPlan = (plan) => {
         if (plan.title) setField('title', plan.title);
         setField('date', plan.date);
         setField('startTime', plan.startTime);
         setField('repeat', plan.repeat);
+        repeatDays = Array.isArray(plan.repeatDays) ? plan.repeatDays : [];
+        if (plan.note) setField('description', plan.note);
         form.querySelector('[name="endTime"]').value = plan.endTime || '';
         const preview = overlay.querySelector('#plan-preview');
         if (preview) preview.textContent = describePlan(plan);
@@ -187,6 +205,7 @@ export function eventFormModal(event = null, presetDate = '') {
           color: data.color || pickColor(0),
           projectId: data.projectId || '',
           repeat: data.repeat || 'none',
+          repeatDays,
           description: data.description || '',
         };
         if (isEdit) { updateEvent(event.id, payload); toast('Événement enregistré', 'success'); }

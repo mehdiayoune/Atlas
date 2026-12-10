@@ -3,6 +3,7 @@
 import { todayStr, addDays } from './core.js';
 
 const WEEKDAYS = { lundi: 0, mardi: 1, mercredi: 2, jeudi: 3, vendredi: 4, samedi: 5, dimanche: 6 };
+const JS_DAYS = { dimanche: 0, lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6 };
 const MONTHS = { janvier: 1, 'février': 2, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, 'août': 8, aout: 8, septembre: 9, octobre: 10, novembre: 11, 'décembre': 12, decembre: 12 };
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -24,7 +25,7 @@ function addMinutes(time, minutes) {
 
 export function parsePlan(raw, { today = todayStr() } = {}) {
   let text = ` ${String(raw || '').trim()} `;
-  const result = { title: '', date: today, startTime: '', endTime: '', repeat: 'none' };
+  const result = { title: '', date: today, startTime: '', endTime: '', repeat: 'none', repeatDays: [], note: '' };
 
   // Fréquence
   const repeats = [
@@ -36,8 +37,23 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
   ];
   for (const [re, value] of repeats) { if (re.test(text)) { result.repeat = value; text = text.replace(re, ' '); break; } }
 
-  // Date : aujourd’hui, demain, après-demain, jour de la semaine, 12/12, 12 décembre
+  // Plusieurs jours par semaine : « tous les samedi et dimanche ».
   let dateFound = false;
+  const dayWords = [...text.matchAll(/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi)].map((m) => m[1].toLowerCase());
+  const everyWord = /\b(?:tous les|toutes les|chaque)\b/i.test(text);
+  if (dayWords.length && (everyWord || dayWords.length >= 2)) {
+    result.repeat = 'weekly';
+    result.repeatDays = [...new Set(dayWords.map((day) => JS_DAYS[day]))].sort();
+    result.date = nextWeekday(dayWords[0], today);
+    text = text.replace(/\b(?:tous les|toutes les|chaque)\b/gi, ' ').replace(/\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/gi, ' ');
+    dateFound = true;
+  }
+
+  // Vacances scolaires : ce n’est pas une règle de récurrence calculable ici, on la garde en note.
+  const holidays = text.match(/\bvacances\s+scolaires(?:\s+zone\s+[a-c])?\b/i);
+  if (holidays) { result.note = holidays[0].replace(/\s+/g, ' '); text = text.replace(holidays[0], ' '); }
+
+  // Date : aujourd’hui, demain, après-demain, jour de la semaine, 12/12, 12 décembre
   const simpleDates = [
     [/\baujourd['’]hui\b/i, today],
     [/\bapr[eè]s[- ]demain\b/i, addDays(today, 2)],
@@ -99,15 +115,23 @@ export function parsePlan(raw, { today = todayStr() } = {}) {
   // Titre : on retire seulement la consigne de départ, pas les mots du titre.
   result.title = text
     .replace(/^\s*(?:ajoute[rz]?|ajouter|cr[ée]e[rz]?|cr[ée]er|planifie[rz]?|planifier|mets?|mettre)\s+/i, '')
+    .replace(/\b(et)\s+\1\b/gi, '$1')
     .replace(/\s+/g, ' ')
+    .replace(/(?:\s+(?:et|de|du|des|à|a|le|la|les|pour))+\s*$/i, '')
+    .replace(/^[\s,;:–-]+|[\s,;:–-]+$/g, '')
     .trim();
 
   return result;
 }
 
+const DAY_NAMES = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+
 export function describePlan(plan) {
   const date = plan.date ? new Date(plan.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
   const time = plan.startTime ? `${plan.startTime}${plan.endTime ? `–${plan.endTime}` : ''}` : '';
-  const repeat = { none: '', daily: 'tous les jours', weekdays: 'jours ouvrés', weekly: 'toutes les semaines', monthly: 'tous les mois', yearly: 'tous les ans' }[plan.repeat] || '';
-  return [plan.title || 'Sans titre', date, time, repeat].filter(Boolean).join(' · ');
+  const repeat = plan.repeat === 'weekly' && plan.repeatDays?.length
+    ? `chaque ${plan.repeatDays.map((day) => DAY_NAMES[day]).join(', ')}`
+    : ({ none: '', daily: 'tous les jours', weekdays: 'jours ouvrés', weekly: 'toutes les semaines', monthly: 'tous les mois', yearly: 'tous les ans' }[plan.repeat] || '');
+  const note = plan.note ? `${plan.note} (noté, pas planifié)` : '';
+  return [plan.title || 'Sans titre', date, time, repeat, note].filter(Boolean).join(' · ');
 }

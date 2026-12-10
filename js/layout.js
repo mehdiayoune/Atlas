@@ -150,7 +150,7 @@ export function renderShell(appEl) {
         <div class="topbar-right">
           <button class="icon-btn briefing-topbar-btn" id="open-briefing" type="button" aria-label="Briefing du jour" title="Briefing du jour">${icon('sunrise')}</button>
           <button class="icon-btn notif-bell" id="notifications-toggle" type="button" aria-label="Rappels & notifications"><span aria-hidden="true">${icon('bell')}</span><span class="notif-badge" id="notif-badge" hidden>0</span></button>
-          <button class="search-trigger" id="open-palette" type="button" aria-label="Rechercher">
+          <button class="search-trigger" id="open-palette" type="button" aria-label="Rechercher Ctrl K">
             ${icon('search')} <span class="search-trigger-label">Rechercher</span> <kbd>Ctrl K</kbd>
           </button>
           <button class="icon-btn" id="theme-toggle" type="button" aria-label="Changer de thème">${icon('moon')}</button>
