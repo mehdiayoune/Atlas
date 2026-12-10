@@ -193,6 +193,7 @@ export function openAccountModal() {
         <details class="simple-help"><summary>Sécurité et récupération</summary>
           <p class="muted small">Le code de secours affiché à la création du compte permet de changer un mot de passe oublié. Sans lui, un mot de passe perdu = compte inaccessible.</p>
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Changer le mot de passe avec mon code de secours</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="restore">Restaurer la version précédente du compte</button>
         </details>
       </div>`;
   }
@@ -301,6 +302,15 @@ export function openAccountModal() {
     });
     panel.querySelector('[data-account="logout"]')?.addEventListener('click', async () => { if (await confirmDialog('Se déconnecter de ce compte sur cet appareil ? Les données locales restent.', { title: 'Déconnexion', confirmText: 'Se déconnecter' })) { await logoutAccount(); render(); } });
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
+    panel.querySelector('[data-account="restore"]')?.addEventListener('click', async () => {
+      if (!(await confirmDialog('Restaurer la version précédente du compte ? La version actuelle sera gardée dans l’historique.', { title: 'Restaurer', danger: true, confirmText: 'Restaurer' }))) return;
+      try {
+        await api('restore', { method: 'POST', body: { index: 0 } });
+        await applyRemote(await fetchRemote());
+        toast('Version précédente restaurée', 'success');
+        close(); renderCurrent();
+      } catch (error) { toast(error.message, 'warning', 6000); }
+    });
   }
 
   function bindVerify() {

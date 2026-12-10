@@ -637,9 +637,60 @@ def do_push_state(handler):
     current_revision = int((current or {}).get('revision') or 0)
     if current and current_revision > base:
         return 409, {'error': 'Modifié sur un autre appareil', 'revision': current_revision, 'updatedAt': current.get('updatedAt') or ''}
+    if current:
+        # Garder les dernières versions : une mauvaise synchro doit être récupérable.
+        history_raw = redis('GET', 'atlas:hist:' + user_id)
+        try:
+            history = json.loads(history_raw) if history_raw else []
+        except Exception:
+            history = []
+        history.insert(0, current)
+        redis('SET', 'atlas:hist:' + user_id, json.dumps(history[:3], ensure_ascii=False, separators=(',', ':')))
     revision = current_revision + 1
     record = {'state': snapshot, 'revision': revision, 'updatedAt': iso(now_utc())}
     redis('SET', key, json.dumps(record, ensure_ascii=False, separators=(',', ':')))
+    return 200, {'ok': True, 'revision': revision}
+
+
+def do_history(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    raw = redis('GET', 'atlas:hist:' + user_id)
+    try:
+        history = json.loads(raw) if raw else []
+    except Exception:
+        history = []
+    versions = [{'revision': int(h.get('revision') or 0), 'updatedAt': h.get('updatedAt') or '', 'tasks': len((h.get('state') or {}).get('tasks') or [])} for h in history if isinstance(h, dict)]
+    return 200, {'versions': versions}
+
+
+def do_restore(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    index = int(body.get('index') or 0)
+    raw = redis('GET', 'atlas:hist:' + user_id)
+    try:
+        history = json.loads(raw) if raw else []
+    except Exception:
+        history = []
+    if index < 0 or index >= len(history):
+        return 404, {'error': 'Version introuvable'}
+    target = history.pop(index)
+    current_raw = redis('GET', 'atlas:state:' + user_id)
+    revision = 1
+    if current_raw:
+        try:
+            current = json.loads(current_raw)
+            revision = int(current.get('revision') or 0) + 1
+            history.insert(0, current)
+        except Exception:
+            pass
+    record = {'state': target.get('state') or {}, 'revision': revision, 'updatedAt': iso(now_utc())}
+    redis('SET', 'atlas:state:' + user_id, json.dumps(record, ensure_ascii=False, separators=(',', ':')))
+    redis('SET', 'atlas:hist:' + user_id, json.dumps(history[:3], ensure_ascii=False, separators=(',', ':')))
     return 200, {'ok': True, 'revision': revision}
 
 
@@ -1141,6 +1192,10 @@ def route(method: str, action: str, handler):
         return do_push_state(handler)
     if action == 'state' and method == 'GET':
         return do_pull_state(handler)
+    if action == 'history' and method == 'GET':
+        return do_history(handler)
+    if action == 'restore' and method == 'POST':
+        return do_restore(handler)
     if action == 'sync' and method == 'POST':
         return do_sync(handler)
     if action == 'disable' and method == 'POST':

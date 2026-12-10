@@ -95,8 +95,17 @@ assert status == 200 and data['revision'] == 1 and data['state'] == snapshot, (s
 status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot, 'baseRevision': 0}, token)
 assert status == 409, (status, data)
 
-status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot, 'baseRevision': 1}, token)
+snapshot2 = {'tasks': [{'id': 't1', 'title': 'Test'}, {'id': 't2', 'title': 'Deux'}], 'projects': []}
+status, data = call('/api/atlas?action=sync-state', 'POST', {'state': snapshot2, 'baseRevision': 1}, token)
 assert status == 200 and data['revision'] == 2, (status, data)
+
+# historique : la version 1 est conservée, puis restaurée
+status, data = call('/api/atlas?action=history', token=token)
+assert status == 200 and len(data['versions']) == 1 and data['versions'][0]['revision'] == 1, (status, data)
+status, data = call('/api/atlas?action=restore', 'POST', {'index': 0}, token)
+assert status == 200 and data['revision'] == 3, (status, data)
+status, data = call('/api/atlas?action=state', token=token)
+assert status == 200 and data['revision'] == 3 and data['state'] == snapshot, (status, data)
 
 status, _ = call('/api/atlas?action=reset', 'POST', {'email': email, 'recoveryCode': 'faux', 'password': 'nouveau-mot-de-passe'})
 assert status == 401, status
