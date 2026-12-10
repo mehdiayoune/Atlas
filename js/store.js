@@ -931,6 +931,20 @@ export function importScheduleEvents(feedMeta = {}, parsedEvents = []) {
     }
     if (feedMeta.name) feed.name = feedMeta.name;
     const existing = new Set(s.events.filter((e) => e.externalUid).map((e) => `${e.externalUid}@${e.externalStart}`));
+    const incomingKeys = new Set(parsedEvents.map((e) => `${e.externalUid}@${e.externalStart}`));
+    const incomingUids = new Set(parsedEvents.map((e) => e.externalUid));
+    const dates = parsedEvents.map((e) => e.date).filter(Boolean).sort();
+    let removed = 0;
+    if (dates.length) {
+      // Réconcilier : un cours déplacé (même UID ailleurs) ou annulé (disparu de la fenêtre) ne doit pas rester.
+      const minDate = addDays(dates[0], -60); const maxDate = addDays(dates[dates.length - 1], 60);
+      const before = s.events.length;
+      s.events = s.events.filter((e) => {
+        if (e.sourceId !== feed.id || incomingKeys.has(`${e.externalUid}@${e.externalStart}`)) return true;
+        return !(incomingUids.has(e.externalUid) || (e.date >= minDate && e.date <= maxDate));
+      });
+      removed = before - s.events.length;
+    }
     let added = 0; let skipped = 0;
     for (const ev of parsedEvents) {
       const dedupeKey = `${ev.externalUid}@${ev.externalStart}`;
@@ -943,9 +957,9 @@ export function importScheduleEvents(feedMeta = {}, parsedEvents = []) {
       });
       added++;
     }
-    feed.lastSyncAt = nowIso(); feed.count = (feed.count || 0) + added;
-    pushActivity(s, 'calendar', `Emploi du temps importé : ${added} événement${added > 1 ? 's' : ''}${skipped ? ` (${skipped} déjà présent${skipped > 1 ? 's' : ''})` : ''}`, { id: feed.id });
-    return { added, skipped, feed };
+    feed.lastSyncAt = nowIso(); feed.count = Math.max(0, (feed.count || 0) + added - removed);
+    pushActivity(s, 'calendar', `Emploi du temps importé : ${added} ajout${added > 1 ? 's' : ''}${removed ? `, ${removed} retiré${removed > 1 ? 's' : ''}` : ''}${skipped ? ` (${skipped} déjà présent${skipped > 1 ? 's' : ''})` : ''}`, { id: feed.id });
+    return { added, skipped, removed, feed };
   });
 }
 

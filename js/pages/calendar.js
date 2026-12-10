@@ -288,7 +288,7 @@ export function importScheduleModal(presetUrl = '') {
       overlay.querySelector('#schedule-form')?.addEventListener('submit', (e) => {
         e.preventDefault(); if (!parsed?.events?.length) return;
         const result = importScheduleEvents(sourceMeta, parsed.events);
-        toast(`${result.added} événement${result.added > 1 ? 's' : ''} importé${result.added > 1 ? 's' : ''}${result.skipped ? `, ${result.skipped} déjà là` : ''}`, 'success');
+        toast(`${result.added} ajout${result.added > 1 ? 's' : ''}${result.removed ? `, ${result.removed} retiré${result.removed > 1 ? 's' : ''}` : ''}${result.skipped ? `, ${result.skipped} déjà là` : ''}`, 'success');
         close(); navigate('/calendar');
       });
       overlay.querySelectorAll('[data-feed-remove]').forEach((btn) => btn.addEventListener('click', async () => {
