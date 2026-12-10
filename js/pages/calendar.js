@@ -151,6 +151,7 @@ export function eventFormModal(event = null, presetDate = '', options = {}) {
         <button class="chip chip-btn" type="button" data-plan-example="réunion 12 décembre 10h à 11h">Réunion 12 déc. 10h–11h</button>
       </div>
       <div class="plan-assistant-actions"><button class="btn btn-ghost btn-sm" type="button" id="plan-ai">Interpréter avec l’IA</button></div>
+      <p class="muted small plan-ai-note">L’IA envoie ta phrase à un fournisseur externe. Sans IA, la compréhension locale reste disponible.</p>
       ${field('Titre', input('title', e.title || '', { required: true, placeholder: 'Nom de l’événement' }))}
       <div class="form-row">
         ${field('Date', input('date', e.date || presetDate || todayStr(), { type: 'date', required: true }))}
@@ -216,8 +217,12 @@ export function eventFormModal(event = null, presetDate = '', options = {}) {
         try {
           const context = getState().events.filter((event) => event.date >= todayStr()).slice(0, 10).map((event) => ({ title: event.title, date: event.date, time: event.startTime || '' }));
           const plan = await askAssistant(raw, context);
-          if (plan.action === 'add_event') applyPlan(plan);
-          else toast('Je n’ai pas compris. Reformule ou remplis les champs.', 'info');
+          if (plan.action === 'add_event') {
+            const localPlan = parsePlan(raw);
+            applyPlan(plan);
+            const preview = overlay.querySelector('#plan-preview');
+            if (preview && describePlan(localPlan) !== describePlan(plan)) preview.textContent = `IA : ${describePlan(plan)} · local : ${describePlan(localPlan)}`;
+          } else toast('Je n’ai pas compris. Reformule ou remplis les champs.', 'info');
         } catch (error) {
           if (/quota/i.test(error.message)) { cooldownUntil = Date.now() + 60000; localStorage.setItem('atlas-ai-cooldown-v1', String(cooldownUntil)); }
           toast(`${error.message} J’utilise la compréhension locale.`, 'warning', 6000);

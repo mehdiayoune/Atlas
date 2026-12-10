@@ -50,13 +50,15 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
 def call(path, method='GET', body=None, token=None):
-    headers = {'Content-Type': 'application/json'}
+    headers = {'Content-Type': 'application/json', 'Connection': 'close'}
     if token:
         headers['Authorization'] = f'Bearer {token}'
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
     conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
     response = conn.getresponse()
-    return response.status, json.loads(response.read().decode())
+    status, data = response.status, json.loads(response.read().decode())
+    conn.close()
+    return status, data
 
 
 email = 'mehdi@example.com'
@@ -66,6 +68,10 @@ status, data = call('/api/atlas?action=register', 'POST', {'email': email, 'pass
 assert status == 200 and data['token'] and data['recoveryCode'], (status, data)
 token = data['token']
 recovery = data['recoveryCode']
+
+# Régression : un compte déjà vérifié ne doit jamais rendre une session via /verify.
+status, _ = call('/api/atlas?action=verify', 'POST', {'email': email, 'code': '000000'})
+assert status == 401, status
 
 status, _ = call('/api/atlas?action=register', 'POST', {'email': email, 'password': password})
 assert status == 409, status
@@ -152,6 +158,10 @@ assert status == 200, status
 
 status, data = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': sent['code']})
 assert status == 200 and data.get('token'), (status, data)
+
+# Une fois vérifié, /verify refuse : plus de session sans preuve.
+status, _ = call('/api/atlas?action=verify', 'POST', {'email': email2, 'code': sent['code']})
+assert status == 401, status
 
 status, data = call('/api/atlas?action=login', 'POST', {'email': email2, 'password': password})
 assert status == 200 and data.get('token'), (status, data)

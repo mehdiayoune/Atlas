@@ -189,6 +189,7 @@ export function mountNote(root, params = {}) {
   const savedEl = root.querySelector('#note-saved');
   let savedTimer = null;
   let previewMode = false;
+  let initialTitle = (getNote(id)?.title || '').trim();
 
   function renderNotePreview() {
     if (!previewEl) return;
@@ -207,13 +208,18 @@ export function mountNote(root, params = {}) {
   contentEl?.addEventListener('input', () => { renderNotePreview(); if (wordEl) wordEl.textContent = `${wordCount(contentEl.value)} mots`; clearTimeout(savedTimer); savedTimer = setTimeout(autosaveQuiet, 600); });
   titleEl?.addEventListener('input', () => { clearTimeout(savedTimer); savedTimer = setTimeout(autosaveQuiet, 600); });
   titleEl?.addEventListener('change', () => {
-    const current = getNote(id); const oldTitle = (current?.title || '').trim(); const newTitle = (titleEl.value || '').trim(); if (!oldTitle || oldTitle === newTitle) return; clearTimeout(savedTimer);
+    // L’autosave a déjà pu enregistrer le nouveau titre : on compare au titre d’origine du montage.
+    const oldTitle = initialTitle;
+    const newTitle = (titleEl.value || '').trim();
+    if (!oldTitle || oldTitle === newTitle) { initialTitle = newTitle; return; }
+    clearTimeout(savedTimer);
     // Enregistre d’abord l’état courant, puis met à jour tous les liens [[Titre]], [[Titre|label]], [[Titre#Section…]].
     updateNoteQuiet(id, { ...currentPatch(), title: newTitle });
     for (const other of getState().notes) {
       const updated = renameNoteLinks(other.content, oldTitle, newTitle);
       if (updated !== (other.content || '')) updateNoteQuiet(other.id, { content: updated });
     }
+    initialTitle = newTitle;
     renderCurrent(); // rafraîchit backlinks, mentions, aperçu et liens renommés
   });
   folderEl?.addEventListener('input', () => { clearTimeout(savedTimer); savedTimer = setTimeout(autosaveQuiet, 600); });

@@ -138,6 +138,8 @@ export function canUndo() { return !!lastUndo; }
 export function lastUndoLabel() { return lastUndo?.label || ''; }
 export function undoLast() {
   if (!lastUndo) return false;
+  // Un snapshot trop vieux ne doit pas écraser des heures de travail.
+  if (Date.now() - (lastUndo.at || 0) > 30000) { lastUndo = null; return false; }
   const snap = lastUndo; lastUndo = null;
   state = normalizeState(snap.data);
   pushActivity(state, 'system', `Action annulée : ${snap.label}`);

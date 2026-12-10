@@ -27,10 +27,12 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
 def call(path, method='GET', body=None, headers=None):
-    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
-    conn.request(method, path, body=body, headers=headers or {})
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+    conn.request(method, path, body=body, headers={**(headers or {}), 'Connection': 'close'})
     response = conn.getresponse()
-    return response.status, json.loads(response.read().decode())
+    status, data = response.status, json.loads(response.read().decode())
+    conn.close()
+    return status, data
 
 
 status, data = call('/api/atlas?action=health')

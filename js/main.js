@@ -66,6 +66,7 @@ const ROUTES = [
 let rendering = false;
 let renderScheduled = false;
 let lastRenderedRoute = null;
+let lastRenderedPath = null;
 let lastContentMarkup = null;
 let lastRenderedContentNode = null;
 
@@ -184,8 +185,11 @@ export function renderCurrent() {
     const route = parseRoute();
     const queryKey = new URLSearchParams(route.query).toString();
     const routeKey = `${route.path}?${queryKey}#${route.section || ''}`;
+    const pathKey = `${route.path}#${route.section || ''}`;
     const routeChanged = lastRenderedRoute !== routeKey;
-    const inPlaceUpdate = lastRenderedRoute !== null && !routeChanged;
+    // Changer seulement la query (recherche, filtre) ne doit ni remonter la page ni perdre le focus.
+    const pathChanged = lastRenderedPath !== pathKey;
+    const inPlaceUpdate = lastRenderedRoute !== null && !pathChanged;
 
     applyTheme();
 
@@ -222,7 +226,7 @@ export function renderCurrent() {
 
     // Remplacer le <main> quand le contenu change : les écouteurs attachés à l’ancien contenu sont jetés (pas de doublons).
     const content = document.createElement('main');
-    content.id = 'content'; content.className = `content ${routeChanged ? 'content-enter' : 'content-update'}`;
+    content.id = 'content'; content.className = `content ${pathChanged ? 'content-enter' : 'content-update'}`;
     content.setAttribute('aria-busy', 'true');
     oldContent.replaceWith(content);
     app.classList.remove('sidebar-open');
@@ -237,11 +241,11 @@ export function renderCurrent() {
       try { matchedRoute.mount?.(content, params, route.query); }
       catch (e) { console.error('Erreur de montage', e); }
       if (matchedRoute.path === '/notes/:id' && route.section) scrollToRenderedSection(route.section);
-      else if (routeChanged) window.scrollTo(0, 0);
+      else if (pathChanged) window.scrollTo(0, 0);
       else if (inPlaceUpdate) window.scrollTo(savedScrollX, savedScrollY);
       if (inPlaceUpdate) restoreContentRenderSnapshot(renderSnapshot);
     }
-    lastRenderedRoute = routeKey; lastContentMarkup = markup; lastRenderedContentNode = content;
+    lastRenderedRoute = routeKey; lastRenderedPath = pathKey; lastContentMarkup = markup; lastRenderedContentNode = content;
     content.setAttribute('aria-busy', 'false'); content.classList.add('content-rendered');
   } finally { rendering = false; }
 }
@@ -452,7 +456,8 @@ function showUpdateBanner() { const el = document.getElementById('update-banner'
 
 function setupServiceWorkerUpdates(registration) {
   if (!registration) return;
-  if (registration.waiting && navigator.serviceWorker.controller) showUpdateBanner();
+  const hadController = !!navigator.serviceWorker.controller;
+  if (registration.waiting && hadController) showUpdateBanner();
   registration.addEventListener('updatefound', () => {
     const worker = registration.installing;
     worker?.addEventListener('statechange', () => {
@@ -461,7 +466,8 @@ function setupServiceWorkerUpdates(registration) {
   });
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return; reloading = true; location.reload();
+    // clients.claim() au premier install ne doit pas recharger la page en plein onboarding.
+    if (!hadController || reloading) return; reloading = true; location.reload();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { registration.update().catch(() => {}); return; }

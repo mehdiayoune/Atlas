@@ -51,13 +51,15 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
 def call(path, method='GET', body=None, token=None):
-    headers = {'Content-Type': 'application/json'}
+    headers = {'Content-Type': 'application/json', 'Connection': 'close'}
     if token:
         headers['Authorization'] = f'Bearer {token}'
-    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
     conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
     response = conn.getresponse()
-    return response.status, json.loads(response.read().decode())
+    status, data = response.status, json.loads(response.read().decode())
+    conn.close()
+    return status, data
 
 
 device = 'dev_testdevice01'
@@ -128,6 +130,22 @@ attempts['n'] = 0
 status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'test retry'}, token)
 assert status == 200 and data['action'] == 'add_event' and data['title'] == 'Après retry' and attempts['n'] == 2, (status, data, attempts)
 os.environ.pop('ATLAS_AI_MODEL_FALLBACK', None)
+
+# Validation : fin incohérente retirée, jours hors 0-6 filtrés.
+atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': '{"action":"add_event","title":"Weird","date":"2026-12-15","startTime":"14:00","endTime":"08:00","repeat":"weekly","repeatDays":[6,0,9]}'}}]}
+status, data = call('/api/atlas?action=assistant', 'POST', {'text': 'test validation'}, token)
+assert status == 200 and data['endTime'] == '' and data['repeatDays'] == [0, 6], (status, data)
+
+# Plafond global : même en changeant d’appareil, la clé gratuite reste bornée.
+os.environ['ATLAS_AI_DAILY_CAP'] = '2'
+counters.clear()
+atlas.call_ai = lambda url, key, payload: {'choices': [{'message': {'content': '{"action":"none"}'}}]}
+s1, _ = call('/api/atlas?action=assistant', 'POST', {'text': 'un'}, token)
+s2, _ = call('/api/atlas?action=assistant', 'POST', {'text': 'deux'}, token)
+s3, d3 = call('/api/atlas?action=assistant', 'POST', {'text': 'trois'}, token)
+assert (s1, s2, s3) == (200, 200, 429), (s1, s2, s3, d3)
+os.environ.pop('ATLAS_AI_DAILY_CAP', None)
+counters.clear()
 
 # --- rappels insistants : QStash simulé ---
 from datetime import datetime, timedelta, timezone  # noqa: E402

@@ -4,7 +4,7 @@ import {
 } from '../core.js';
 import {
   getState, habitStreak, isScheduled, isHabitDone, habitDayCount, projectProgress, overdueTasks,
-  PRIORITIES, PROJECT_STATUSES, projectStatusOf, setTaskStatus, toggleHabitDay, ACTIVITY_TYPES, toggleTask, createTask, setSettings, undoLast, upsertJournal,
+  PRIORITIES, PROJECT_STATUSES, projectStatusOf, setTaskStatus, toggleHabitDay, ACTIVITY_TYPES, toggleTask, createTask, setSettings, undoLast, upsertJournal, deleteTask,
 } from '../store.js';
 import { icon } from '../icons.js';
 import { statCard, progressBar, progressRing, emptyState, renderTags, toastUndo, openModal, celebrate } from '../components.js';
@@ -179,7 +179,7 @@ export function openGuidedStart() {
       someday: parsed.someday || data.when === 'someday',
       estimatedMinutes: parsed.estimatedMinutes || Number(data.duration) || 0,
     });
-    close(); toastUndo(`Action ajoutée : ${created.title || 'sans titre'}`, () => undoLast(), 6000); navigate(`/tasks/${created.id}`);
+    close(); toastUndo(`Action ajoutée : ${created.title || 'sans titre'}`, () => deleteTask(created.id), 6000); navigate(`/tasks/${created.id}`);
   }
 
   const { close, el } = openModal(`<div id="guided-start-panel"></div>`, { title: 'Parcours guidé', className: 'modal-md guided-start-modal' });
@@ -634,7 +634,7 @@ export function mountDashboard(root) {
     const title = (input?.value || '').trim();
     if (!title) return;
     const created = createTask(parseQuickTask(title, getState().projects));
-    toastUndo(`Tâche ajoutée${created?.title ? ` : ${created.title}` : ''}`, () => undoLast(), 6000);
+    toastUndo(`Tâche ajoutée${created?.title ? ` : ${created.title}` : ''}`, () => deleteTask(created.id), 6000);
     // renderCurrent vient de reconstruire la page ; on repart propre + prêt pour la prochaine capture.
     const nextInput = document.querySelector('#simple-capture-input');
     if (nextInput) { nextInput.value = ''; nextInput.focus({ preventScroll: true }); }

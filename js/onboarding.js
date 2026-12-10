@@ -1,6 +1,6 @@
 // onboarding.js — prise en main : trois étapes, tout facultatif.
 // Par défaut tout reste sur l’appareil ; le compte (synchronisation) est proposé, jamais imposé.
-import { escapeHtml } from './core.js';
+import { escapeHtml, todayStr } from './core.js';
 import { openModal, toast } from './components.js';
 import { getState, setProfile, setSettings, createProject, createTask } from './store.js';
 import { navigate } from './router.js';
@@ -26,7 +26,7 @@ export function openOnboarding() {
     if (name) setProfile({ name });
     let projectId = '';
     if (projectName.trim()) projectId = createProject({ name: projectName.trim() })?.id || '';
-    if (action.trim()) createTask({ title: action.trim(), projectId, scheduledDate: new Date().toISOString().slice(0, 10) });
+    if (action.trim()) createTask({ title: action.trim(), projectId, scheduledDate: todayStr() });
     setSettings({ onboarded: true });
     close();
     navigate('/');
