@@ -787,6 +787,13 @@ details[open] > summary { color: var(--text); }
   .content .btn-sm { min-height: 38px; }
   .chip-btn { min-height: 34px; }
   .mobile-bottom-nav .mobile-nav-item { min-height: 48px; }
+  /* Zone de clic élargie sans grossir la case visuelle. */
+  .task-check { position: relative; }
+  .task-check::after { content: ''; position: absolute; inset: -9px; }
+  summary { min-height: 40px; padding: 8px 0; }
+}
+@media (max-width: 480px) {
+  .topbar-right #theme-toggle { display: none; } /* le thème reste dans Paramètres */
 }
 
 /* ---------- responsive ---------- */
@@ -800,6 +807,10 @@ details[open] > summary { color: var(--text); }
 }
 @media (max-width: 900px) {
   .briefing-grid { grid-template-columns: 1fr; }
+  /* Vue semaine : 7 colonnes de 260 px = 1 892 px à faire défiler sur téléphone. On empile. */
+  .week-grid { grid-template-columns: 1fr; overflow-x: visible; }
+  .section-heading .chip, .section-heading .section-count, .section-header .chip { flex-shrink: 0; }
+  .briefing-strip-copy span { white-space: normal; overflow: visible; }
   .simple-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); }
   .simple-start-grid { grid-template-columns: 1fr; }
   .simple-projects-grid { grid-template-columns: 1fr; }
@@ -810,6 +821,7 @@ details[open] > summary { color: var(--text); }
   .briefing-topbar-btn { display: none; } /* le briefing reste dans le menu latéral */
 }
 @media (max-width: 520px) {
+  .settings-actions .btn, .page-toolbar .btn { white-space: normal; }
   .content { padding: 14px 10px 90px; }
   .day-hero { padding: 20px 16px; }
   .day-hero h2 { font-size: 1.85rem; }
