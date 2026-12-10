@@ -10,8 +10,12 @@ export function renderWithTransition() {
   const reduce = document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const tourOpen = !!document.querySelector('.tour-overlay');
   if (!document.startViewTransition || reduce || tourOpen) { renderCurrent(); return; }
-  try { document.startViewTransition(() => renderCurrent()); }
-  catch { renderCurrent(); }
+  const root = document.documentElement;
+  try {
+    root.classList.add('vt-running');
+    const transition = document.startViewTransition(() => renderCurrent());
+    transition.finished.finally(() => root.classList.remove('vt-running'));
+  } catch { root.classList.remove('vt-running'); renderCurrent(); }
 }
 
 export function parseRoute() {

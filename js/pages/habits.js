@@ -203,7 +203,7 @@ export function renderHabit(params = {}) {
     <header class="card project-header">
       <span class="habit-emoji big">${escapeHtml(h.emoji || '🔁')}</span>
       <div class="project-header-main">
-        <h1>${escapeHtml(h.name)}</h1>
+        <h2>${escapeHtml(h.name)}</h2>
         ${h.description ? `<p class="muted">${escapeHtml(h.description)}</p>` : ''}
         <div class="project-header-meta">
           <span class="chip">${scheduleLabel}</span>

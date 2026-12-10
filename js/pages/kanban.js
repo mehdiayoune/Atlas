@@ -24,10 +24,7 @@ function renderKanbanCard(t, s) {
       </div>
       ${renderTags((t.tags || []).slice(0, 3))}
       ${subs.length ? `<div class="mini-progress" title="${subDone}/${subs.length}"><div class="mini-progress-fill" style="width:${Math.round((subDone / subs.length) * 100)}%"></div></div>` : ''}
-      <div class="kanban-card-controls" data-touch-only>
-        <button class="kanban-move-btn" type="button" data-move="prev" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne précédente" ${t.status === TASK_STATUSES[0].value ? 'disabled' : ''}>${icon('chevron-left')}</button>
-        <button class="kanban-move-btn" type="button" data-move="next" data-id="${t.id}" aria-label="Déplacer « ${escapeHtml(t.title || 'tâche')} » vers la colonne suivante" ${t.status === TASK_STATUSES[TASK_STATUSES.length - 1].value ? 'disabled' : ''}>${icon('chevron-right')}</button>
-      </div>
+
     </div>`;
 }
 
@@ -82,21 +79,6 @@ export function mountKanban(root, params = {}, query = {}) {
   root.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action="create-task"]');
     if (btn) { createTaskModal({ projectId: query.project || '' }); return; }
-    // Déplacement explicite : fonctionne à la souris, au clavier et au tactile, même sans drag.
-    const moveBtn = e.target.closest('[data-move]');
-    if (moveBtn) {
-      const id = moveBtn.dataset.id; const t = getState().tasks.find((x) => x.id === id);
-      if (t) {
-        const idx = TASK_STATUSES.findIndex((x) => x.value === t.status);
-        const nextIdx = moveBtn.dataset.move === 'next' ? Math.min(TASK_STATUSES.length - 1, idx + 1) : Math.max(0, idx - 1);
-        if (nextIdx !== idx) {
-          setTaskStatus(id, TASK_STATUSES[nextIdx].value);
-          const announcer = document.getElementById('sr-announcer');
-          if (announcer) announcer.textContent = `« ${t.title || 'Tâche'} » déplacée vers ${TASK_STATUSES[nextIdx].label}.`;
-        }
-      }
-      return;
-    }
     // clic sur carte (si pas de drag), sauf contrôles internes
     if (e.target.closest('.kanban-move-select, .kanban-add, .kanban-card-controls')) return;
     const card = e.target.closest('.kanban-card');
@@ -161,7 +143,59 @@ export function mountKanban(root, params = {}, query = {}) {
       card.classList.remove('dragging');
       draggingId = null;
       setTimeout(() => { root._justDragged = false; }, 50);
-      root.querySelectorAll('.kanban-list').forEach((l) => l.classList.remove('drop-target'));
+      root.querySelectorAll('.kanban-col').forEach((l) => l.classList.remove('drop-target'));
+    });
+  });
+
+  // Glisser tactile (téléphone / tablette) : appui long puis déplacement, sans « mode » séparé.
+  root.querySelectorAll('.kanban-card').forEach((card) => {
+    card.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return; // la souris garde le drag natif
+      if (e.target.closest('button, select, input, a, textarea')) return;
+      const id = card.dataset.taskId;
+      const startX = e.clientX; const startY = e.clientY;
+      let active = false; let ghost = null; let targetCol = null;
+
+      const timer = setTimeout(() => {
+        active = true;
+        root._justDragged = true;
+        card.classList.add('touch-dragging');
+        ghost = card.cloneNode(true);
+        ghost.className = 'kanban-card touch-ghost';
+        ghost.style.width = `${card.offsetWidth}px`;
+        document.body.appendChild(ghost);
+        moveGhost(startX, startY);
+        navigator.vibrate?.(15);
+      }, 260);
+
+      function moveGhost(x, y) { if (!ghost) return; ghost.style.left = `${x - 24}px`; ghost.style.top = `${y - 24}px`; }
+      function cleanup() {
+        clearTimeout(timer);
+        ghost?.remove(); card.classList.remove('touch-dragging'); targetCol?.classList.remove('drop-target');
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        setTimeout(() => { root._justDragged = false; }, 60);
+      }
+      function onMove(ev) {
+        if (ev.pointerId !== e.pointerId) return;
+        if (!active) { if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) cleanup(); return; }
+        ev.preventDefault();
+        moveGhost(ev.clientX, ev.clientY);
+        const col = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.kanban-col') || null;
+        if (col !== targetCol) { targetCol?.classList.remove('drop-target'); targetCol = col; targetCol?.classList.add('drop-target'); }
+      }
+      function onUp(ev) {
+        if (ev.pointerId !== e.pointerId) return;
+        if (active && targetCol) {
+          const task = getState().tasks.find((t) => t.id === id);
+          if (task && task.status !== targetCol.dataset.status) setTaskStatus(id, targetCol.dataset.status);
+        }
+        cleanup();
+      }
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
     });
   });
 
