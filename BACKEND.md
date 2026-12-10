@@ -157,7 +157,7 @@ Fournisseur recommandé : **Groq** (gratuit, sans carte, compatible OpenAI).
 
 ```text
 ATLAS_AI_URL   https://api.groq.com/openai/v1/chat/completions
-ATLAS_AI_MODEL gpt-oss-20b
+ATLAS_AI_MODEL openai/gpt-oss-20b   (ou openai/gpt-oss-120b ; copie l’id exact depuis console.groq.com/models)
 ATLAS_AI_KEY   ta clé Groq (console.groq.com/keys)
 ```
 
