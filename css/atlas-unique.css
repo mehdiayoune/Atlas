@@ -154,6 +154,13 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .nav-icon { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--panel-2); color: var(--muted); flex-shrink: 0; }
 .nav-icon .icon { width: 17px; height: 17px; }
 .nav-item.active .nav-icon { background: var(--accent-soft); color: var(--accent); }
+/* Ligne de route en pointillés derrière les icônes de navigation : des étapes sur un chemin. */
+.sidebar-nav .nav-group { position: relative; }
+.sidebar-nav .nav-group::before {
+  content: ''; position: absolute; left: 22px; top: 30px; bottom: 10px; width: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--muted) 38%, transparent); pointer-events: none;
+}
+.nav-item .nav-icon { position: relative; z-index: 1; }
 .nav-item:hover .nav-icon { color: var(--text); }
 
 .sidebar-footer { border-top: 1px solid var(--border); padding-top: 8px; }
@@ -180,6 +187,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 .page-intro { border: none; border-radius: 0; background: none; box-shadow: none; padding: 0 0 14px; margin: 0 0 20px; border-bottom: 1px solid var(--border); }
 .page-intro p { margin: 0; color: var(--muted); font-size: .82rem; max-width: 82ch; }
+.page-intro p::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; border: 1px solid var(--muted); vertical-align: .05em; }
 
 /* ---------- surfaces ---------- */
 .card {
@@ -351,6 +359,11 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 @keyframes compass-in { from { transform: scale(.94) rotate(-20deg); } to { transform: none; } }
 
+/* Repère de légende devant les titres de section : un point cerclé, comme sur une carte. */
+.section-heading h2::before, .section-header h2::before, .section-header h3::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 9px; border-radius: 50%;
+  border: 1.5px solid var(--accent); vertical-align: .1em;
+}
 .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .section-heading h2 { margin: 0 0 2px; font-size: 1.32rem; letter-spacing: -.025em; }
 .section-heading p { margin: 0; }
@@ -831,6 +844,7 @@ details[open] > summary { color: var(--text); }
 #app {
   background:
     radial-gradient(1100px 520px at 50% -12%, var(--ambient), transparent 68%),
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 0) 0 0 / 26px 26px,
     var(--bg);
 }
 
