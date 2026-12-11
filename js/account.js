@@ -53,6 +53,9 @@ export async function verifyAccount(email, code) {
 export async function resendVerification(email) { return api('resend', { method: 'POST', body: { email } }); }
 export async function logoutAccount() { try { await api('logout', { method: 'POST' }); } catch { /* noop */ } setSession(null); setSyncMeta({}); }
 export async function resetPassword(email, recoveryCode, password) { return api('reset', { method: 'POST', body: { email, recoveryCode, password } }); }
+export async function requestPasswordReset(email) { return api('request-reset', { method: 'POST', body: { email } }); }
+export async function resetPasswordByEmail(email, code, password) { return api('reset-email', { method: 'POST', body: { email, code, password } }); }
+export async function deleteAccount(email, password) { return api('delete-account', { method: 'POST', body: { email, password } }); }
 
 export async function fetchRemote() { return api('state'); }
 export async function pushState() {
@@ -154,6 +157,7 @@ export function openAccountModal() {
   function render() {
     if (!panel) return;
     if (mode === 'reset') { panel.innerHTML = resetView(); bindReset(); return; }
+    if (mode === 'delete') { panel.innerHTML = deleteView(); bindDelete(); return; }
     if (mode === 'verify') { panel.innerHTML = verifyView(); bindVerify(); return; }
     if (recoveryCode) { panel.innerHTML = recoveryView(); bindRecovery(); return; }
     const session = getSession();
@@ -194,14 +198,26 @@ export function openAccountModal() {
           <p class="muted small">Le code de secours affiché à la création du compte permet de changer un mot de passe oublié. Sans lui, un mot de passe perdu = compte inaccessible.</p>
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Changer le mot de passe avec mon code de secours</button>
           <button class="btn btn-ghost btn-sm" type="button" data-account="restore">Restaurer la version précédente du compte</button>
+          <button class="btn btn-danger btn-sm" type="button" data-account="delete" style="margin-top:8px">Supprimer mon compte et mes données</button>
         </details>
       </div>`;
   }
 
   function resetView() {
     return `
+      ${emailVerification === true ? `
+      <form id="account-reset-email" class="account-form" style="margin-bottom:16px">
+        <p class="muted small">Par e-mail : reçois un code, puis choisis un nouveau mot de passe.</p>
+        <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" autocomplete="email" required></label>
+        <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="send-reset">Recevoir un code</button></div>
+        <label class="field"><span class="field-label">Code reçu</span><input class="input" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+        <label class="field"><span class="field-label">Nouveau mot de passe</span><input class="input" name="password" type="password" minlength="10" required></label>
+        <div class="guided-actions"><button class="btn btn-primary btn-sm" type="submit">Changer par e-mail</button></div>
+      </form>
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">
+      ` : ''}
       <form id="account-reset" class="account-form">
-        <p class="muted small">Entre l’e-mail du compte, le code de secours affiché à sa création, et un nouveau mot de passe.</p>
+        <p class="muted small">Ou avec ton code de secours, affiché à la création du compte.</p>
         <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" required></label>
         <label class="field"><span class="field-label">Code de secours</span><input class="input" name="recoveryCode" required placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx"></label>
         <label class="field"><span class="field-label">Nouveau mot de passe</span><input class="input" name="password" type="password" minlength="10" required></label>
@@ -302,6 +318,7 @@ export function openAccountModal() {
     });
     panel.querySelector('[data-account="logout"]')?.addEventListener('click', async () => { if (await confirmDialog('Se déconnecter de ce compte sur cet appareil ? Les données locales restent.', { title: 'Déconnexion', confirmText: 'Se déconnecter' })) { await logoutAccount(); render(); } });
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
+    panel.querySelector('[data-account="delete"]')?.addEventListener('click', () => { mode = 'delete'; render(); });
     panel.querySelector('[data-account="restore"]')?.addEventListener('click', async () => {
       if (!(await confirmDialog('Restaurer la version précédente du compte ? La version actuelle sera gardée dans l’historique.', { title: 'Restaurer', danger: true, confirmText: 'Restaurer' }))) return;
       try {
@@ -327,8 +344,44 @@ export function openAccountModal() {
     });
   }
 
+  function deleteView() {
+    return `
+      <form id="account-delete" class="account-form">
+        <p><strong>Supprimer le compte et les données du serveur ?</strong></p>
+        <p class="muted small">Les données synchronisées, l’historique et les sessions seront effacés. Les données de cet appareil resteront dans le navigateur.</p>
+        <label class="field"><span class="field-label">Mot de passe</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
+        <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-danger btn-sm" type="submit">Supprimer définitivement</button></div>
+      </form>`;
+  }
+
+  function bindDelete() {
+    panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
+    panel.querySelector('#account-delete')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = e.target.querySelector('[name="password"]')?.value || '';
+      try {
+        await deleteAccount(getSession()?.email || '', password);
+        await logoutAccount();
+        toast('Compte et données du serveur supprimés', 'success');
+        close(); renderCurrent();
+      } catch (error) { toast(error.message, 'warning', 6000); }
+    });
+  }
+
   function bindReset() {
     panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
+    panel.querySelector('[data-account="send-reset"]')?.addEventListener('click', async () => {
+      const email = panel.querySelector('#account-reset-email [name="email"]')?.value || '';
+      if (!email) return;
+      try { await requestPasswordReset(email); toast('Si un compte existe, un code a été envoyé.', 'success'); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+    panel.querySelector('#account-reset-email')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target).entries());
+      try { await resetPasswordByEmail(data.email, data.code, data.password); toast('Mot de passe changé. Connecte-toi.', 'success'); mode = 'main'; render(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
     panel.querySelector('#account-reset')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = Object.fromEntries(new FormData(e.target).entries());

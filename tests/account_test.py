@@ -178,5 +178,35 @@ assert status == 200 and data.get('token'), (status, data)
 stored2 = memory['atlas:user:' + atlas.hashlib.sha256(email2.encode()).hexdigest()]
 assert sent['code'] not in stored2, 'code de vérification stocké en clair'
 
+# --- réinitialisation par e-mail (SMTP simulé) ---
+status, _ = call('/api/atlas?action=request-reset', 'POST', {'email': email})
+assert status == 200, status
+reset_code = sent.get('code')
+assert reset_code, sent
+
+wrong_reset = '000000' if reset_code != '000000' else '111111'
+status, _ = call('/api/atlas?action=reset-email', 'POST', {'email': email, 'code': wrong_reset, 'password': 'encore-un-autre-mot-de-passe'})
+assert status == 401, status
+
+status, _ = call('/api/atlas?action=reset-email', 'POST', {'email': email, 'code': reset_code, 'password': 'encore-un-autre-mot-de-passe'})
+assert status == 200, status
+
+status, data = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'})
+assert status == 200 and data.get('token'), (status, data)
+last_token = data['token']
+
+# --- suppression du compte et des données ---
+status, _ = call('/api/atlas?action=delete-account', 'POST', {'email': email, 'password': 'mauvais'}, last_token)
+assert status == 401, status
+
+status, _ = call('/api/atlas?action=delete-account', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'}, last_token)
+assert status == 200, status
+assert ('atlas:user:' + atlas.hashlib.sha256(email.encode()).hexdigest()) not in memory
+assert not any(k.startswith('atlas:state:') for k in memory), [k for k in memory if k.startswith('atlas:state:')]
+status, _ = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'})
+assert status == 401, status
+status, _ = call('/api/atlas?action=me', token=last_token)
+assert status == 401, status
+
 server.shutdown()
 print('ACCOUNT FLOW OK (avec et sans vérification e-mail)')

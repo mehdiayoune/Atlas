@@ -16,6 +16,14 @@ import { parseQuickTask } from '../quickParse.js';
 import { renderBriefingStrip } from '../briefing.js';
 import { openTour } from '../tour.js';
 import { expandEventDates } from '../events.js';
+import { getSession } from '../account.js';
+
+function renderBackupNudge(s, today) {
+  if (getSession()?.token) return '';
+  const last = String(s.settings.lastBackupAt || '').slice(0, 10);
+  if (last && last >= addDays(today, -7)) return '';
+  return `<p class="backup-nudge">Sans compte, tes données restent dans ce navigateur. <a href="#/settings">Crée un compte ou exporte une sauvegarde</a>.</p>`;
+}
 
 function renderDailyCommitment(s, { top3 = [], fresh = false } = {}) {
   const today = todayStr();
@@ -327,6 +335,7 @@ function renderSimpleDashboard(s) {
         </form>
         ${renderDailyCommitment(s, { top3, fresh })}
         ${renderBriefingStrip(s)}
+        ${renderBackupNudge(s, today)}
         <details class="simple-more-options">
           <summary>Autre chose à ajouter <span>projet, rappel ou journal</span></summary>
           <div class="simple-start-grid" aria-label="Autres points d’entrée">

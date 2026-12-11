@@ -595,6 +595,84 @@ def do_me(handler):
     return 200, {'id': user_id}
 
 
+def revoke_sessions(user_id: str) -> None:
+    for session_digest in redis('SMEMBERS', 'atlas:usersess:' + user_id) or []:
+        redis('DEL', 'atlas:sess:' + session_digest)
+    redis('DEL', 'atlas:usersess:' + user_id)
+
+
+def do_request_reset(handler):
+    rate_limit(handler, 'request-reset')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    user = get_user(email) if valid_email(email) else None
+    # Réponse toujours générique : ne révèle pas si le compte existe.
+    if user and smtp_configured():
+        code = f'{secrets.randbelow(1000000):06d}'
+        user['resetHash'] = hashlib.sha256(code.encode()).hexdigest()
+        user['resetExpires'] = iso(now_utc() + timedelta(minutes=30))
+        user['resetAttempts'] = 0
+        try:
+            send_email(email, 'Atlas : réinitialisation du mot de passe',
+                       f'Bonjour,\n\nTon code de réinitialisation Atlas : {code}\n\nIl expire dans 30 minutes.\nSi tu n’as rien demandé, ignore cet e-mail.')
+            redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+        except Exception:
+            pass
+    return 200, {'ok': True}
+
+
+def do_reset_email(handler):
+    rate_limit(handler, 'reset-email')
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    code = str(body.get('code') or '').strip()
+    password = str(body.get('password') or '')
+    if len(password) < 10:
+        return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
+    if len(password) > 200:
+        return 400, {'error': 'Mot de passe trop long'}
+    user = get_user(email)
+    generic = (401, {'error': 'E-mail ou code incorrect'})
+    if not user:
+        return generic
+    attempts = int(user.get('resetAttempts') or 0)
+    if attempts >= 5:
+        return generic
+    expires = user.get('resetExpires') or ''
+    if code and hashlib.sha256(code.encode()).hexdigest() == user.get('resetHash') and (not expires or expires > iso(now_utc())):
+        salt, digest = hash_password(password)
+        user['salt'] = salt
+        user['hash'] = digest
+        for name in ('resetHash', 'resetExpires', 'resetAttempts'):
+            user.pop(name, None)
+        redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+        revoke_sessions(user['id'])
+        return 200, {'ok': True}
+    user['resetAttempts'] = attempts + 1
+    if user['resetAttempts'] >= 5:
+        user.pop('resetHash', None)
+        user.pop('resetExpires', None)
+    redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+    return generic
+
+
+def do_delete_account(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    email = normalize_email(body.get('email'))
+    password = str(body.get('password') or '')
+    user = get_user(email)
+    if not user or user.get('id') != user_id or not verify_password(password, user.get('salt', ''), user.get('hash', '')):
+        return 401, {'error': 'E-mail ou mot de passe incorrect'}
+    redis('DEL', 'atlas:state:' + user_id)
+    redis('DEL', 'atlas:hist:' + user_id)
+    revoke_sessions(user_id)
+    redis('DEL', user_key(email))
+    return 200, {'ok': True}
+
+
 def do_reset(handler):
     rate_limit(handler, 'reset')
     body = parse_body(handler)
@@ -613,9 +691,7 @@ def do_reset(handler):
     user['hash'] = digest
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
     # Un mot de passe changé doit invalider toutes les sessions existantes.
-    for session_digest in redis('SMEMBERS', 'atlas:usersess:' + user['id']) or []:
-        redis('DEL', 'atlas:sess:' + session_digest)
-    redis('DEL', 'atlas:usersess:' + user['id'])
+    revoke_sessions(user['id'])
     return 200, {'ok': True}
 
 
@@ -1194,6 +1270,12 @@ def route(method: str, action: str, handler):
         return do_me(handler)
     if action == 'reset' and method == 'POST':
         return do_reset(handler)
+    if action == 'request-reset' and method == 'POST':
+        return do_request_reset(handler)
+    if action == 'reset-email' and method == 'POST':
+        return do_reset_email(handler)
+    if action == 'delete-account' and method == 'POST':
+        return do_delete_account(handler)
     if action == 'push-due' and method in ('GET', 'POST'):
         return do_push_due(handler)
     if action == 'assistant' and method == 'POST':
