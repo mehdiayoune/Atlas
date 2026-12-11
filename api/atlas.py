@@ -744,7 +744,7 @@ def qstash_cancel(message_id: str) -> None:
 
 
 def job_token(device_id: str, reminder_id: str, at: str, stage: int) -> str:
-    secret = env('ATLAS_CRON_SECRET')
+    secret = env('ATLAS_CRON_SECRET') or env('CRON_SECRET')
     if not secret:
         return ''
     return hmac.new(secret.encode(), f'{device_id}|{reminder_id}|{at}|{stage}'.encode(), hashlib.sha256).hexdigest()[:40]
@@ -782,24 +782,32 @@ def refresh_jobs(device: dict) -> None:
             token = job_token(device['id'], reminder['id'], reminder['at'], stage)
             if not token:
                 return
-            destination = (f"{public}/api/atlas?action=push-due&dev={urllib.parse.quote(device['id'])}"
-                           f"&rid={urllib.parse.quote(reminder['id'])}&at={urllib.parse.quote(reminder['at'])}"
-                           f"&stage={stage}&t={token}")
+            # Tout passe dans le corps : pas de query dans l’URL de destination QStash.
+            destination = f"{public}/api/atlas"
+            job = {'job': 'push-due', 'dev': device['id'], 'rid': reminder['id'], 'at': reminder['at'], 'stage': stage, 't': token}
             try:
-                message_id = qstash_publish(destination, {'stage': stage}, not_before=run_at.timestamp(), dedup_id=f"{device['id']}-{reminder['id']}-{reminder['at']}-{stage}")
+                message_id = qstash_publish(destination, job, not_before=run_at.timestamp(), dedup_id=f"{device['id']}-{reminder['id']}-{reminder['at']}-{stage}")
             except Exception:
                 message_id = ''
             if message_id:
                 device['jobs'][f"{reminder['id']}@{reminder['at']}@{stage}"] = message_id
 
 
-def do_push_due(handler):
-    query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query)
-    get = lambda name: (query.get(name) or [''])[0]
-    device_id, reminder_id, at = get('dev'), get('rid'), get('at')
-    stage = int(get('stage') or 0)
+def do_push_due(handler, body=None):
+    if isinstance(body, dict):
+        device_id = str(body.get('dev') or '')
+        reminder_id = str(body.get('rid') or '')
+        at = str(body.get('at') or '')
+        stage = int(body.get('stage') or 0)
+        token = str(body.get('t') or '')
+    else:  # rétrocompatibilité : anciens jobs en query
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(handler.path).query)
+        get = lambda name: (query.get(name) or [''])[0]
+        device_id, reminder_id, at = get('dev'), get('rid'), get('at')
+        stage = int(get('stage') or 0)
+        token = get('t')
     expected = job_token(device_id, reminder_id, at, stage)
-    if not expected or not hmac.compare_digest(get('t'), expected):
+    if not expected or not hmac.compare_digest(token, expected):
         return 401, {'error': 'Job non autorisé'}
     device = load_device(device_id)
     if not device:
@@ -1223,7 +1231,15 @@ class handler(BaseHTTPRequestHandler):
             parsed = urllib.parse.urlparse(self.path)
             query = urllib.parse.parse_qs(parsed.query)
             action = (query.get('action') or [''])[0]
-            status, payload = route(method, action, self)
+            if not action and method == 'POST':
+                # Job planifié par QStash : tout est dans le corps.
+                body = parse_body(self)
+                if isinstance(body, dict) and body.get('job') == 'push-due':
+                    status, payload = do_push_due(self, body)
+                else:
+                    status, payload = 400, {'error': 'Action inconnue'}
+            else:
+                status, payload = route(method, action, self)
         except ValueError as exc:
             status, payload = 400, {'error': str(exc)}
         except StorageError as exc:
