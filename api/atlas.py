@@ -308,10 +308,21 @@ def send_push(subscription: dict, payload: dict) -> bool:
 
 
 def push_payload(reminder: dict, stage: int = 0) -> dict:
-    suffix = '' if stage == 0 else ' · relance'
+    title = str(reminder.get('title') or 'Rappel').strip()
+    message = str(reminder.get('message') or '').strip()
+    if stage <= 0:
+        heading = title
+        body = message or 'C’est l’heure.'
+        body += '\nOuvre Atlas pour le faire ou le reporter.'
+    elif stage == 1:
+        heading = 'Toujours à faire ?'
+        body = title + (f'\n{message}' if message else '')
+    else:
+        heading = 'Dernier rappel'
+        body = title + (f'\n{message}' if message else '')
     return {
-        'title': f"{reminder.get('title') or 'Rappel'}{suffix}",
-        'message': reminder.get('message') or 'C’est l’heure.',
+        'title': heading,
+        'message': body,
         'url': '/reminders',  # route de l’app, pas une URL serveur
         'tag': f"atlas-reminder-{reminder.get('id')}",  # même tag que le client
         'reminderId': reminder.get('id') or '',
@@ -1013,8 +1024,8 @@ def do_briefing_job(body: dict):
     pushed = False
     try:
         pushed = send_push(device.get('push'), {
-            'title': 'Briefing du jour',
-            'message': 'Ton point du jour est prêt.',
+            'title': 'Ton résumé du jour',
+            'message': 'Ce qui compte aujourd’hui est prêt.\nOuvre Atlas pour le voir.',
             'url': '/briefing',
             'tag': f'atlas-reminder-daily-briefing-{date}',
             'reminderId': f'daily-briefing-{date}',
@@ -1344,7 +1355,7 @@ def do_test(handler):
         return 401, {'error': 'Appareil non reconnu'}
     ok = False
     try:
-        ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications sont prêtes.', 'url': '/briefing', 'tag': 'atlas-reminder-test', 'reminderId': 'test'})
+        ok = send_push(device.get('push'), {'title': 'Atlas fonctionne', 'message': 'Les notifications marchent.\nTu peux fermer l’app.', 'url': '/briefing', 'tag': 'atlas-reminder-test', 'reminderId': 'test'})
     except PushGone:
         device['push'] = None
         save_device(device)

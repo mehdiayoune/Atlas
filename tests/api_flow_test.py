@@ -159,7 +159,8 @@ counters.clear()
 # --- charge utile des notifications : route hash, tag aligné, reminderId ---
 payload = atlas.push_payload({'id': 'r1', 'title': 'Test', 'message': ''}, 0)
 assert payload['url'] == '/reminders' and payload['tag'] == 'atlas-reminder-r1' and payload['reminderId'] == 'r1', payload
-assert atlas.push_payload({'id': 'r1', 'title': 'Test'}, 2)['title'].endswith('relance')
+assert atlas.push_payload({'id': 'r1', 'title': 'Test'}, 2)['title'] == 'Dernier rappel'
+assert atlas.push_payload({'id': 'r1', 'title': 'Test'}, 1)['title'] == 'Toujours à faire ?'
 
 cleaned = atlas.clean_reminders([{'id': 'r1', 'title': 'x', 'at': '2026-12-15T08:00:00Z', 'snoozeUntil': '2026-12-15T09:00:00Z'}])
 assert cleaned[0]['snoozeUntil'].startswith('2026-12-15T09:00'), cleaned

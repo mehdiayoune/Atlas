@@ -1,5 +1,6 @@
 // reminders.js — rappels persistants + notifications in-app + notifications navigateur + récurrence
-import { escapeHtml, uid, nowIso, todayStr, addDays, formatDateShortFr, formatTimeFr, formatISODate, pad, clamp } from './core.js';
+import { escapeHtml, uid, nowIso, todayStr, addDays, formatDateShortFr, formatTimeFr, formatISODate, pad, clamp, relativeTime } from './core.js';
+import { icon } from './icons.js';
 import { getState, mutate, pushActivity } from './store.js';
 import { openModal, field, input, select, textarea, toast, formData, confirmDialog } from './components.js';
 import { navigate } from './router.js';
@@ -300,8 +301,17 @@ function renderReminderCard(r) {
 }
 
 function renderNotification(n) {
-  const type = n.targetType || 'custom'; const emoji = n.kind === 'digest' ? '🌅' : (TARGET_EMOJI[type] || '🔔'); const targetPath = n.url || reminderTargetPath(n);
-  return `<div class="notification-item ${n.read ? '' : 'unread'}"><span class="notification-icon">${emoji}</span><div class="notification-body"><strong>${escapeHtml(n.title)}</strong>${n.message ? `<p class="muted small">${escapeHtml(n.message)}</p>` : ''}<span class="muted small">${formatReminderAt(n.at)}</span></div><div class="notification-actions">${!n.read ? `<button class="btn btn-sm btn-ghost" data-action="mark-read" data-id="${n.id}">Lu</button>` : ''}${targetPath && targetPath !== '/reminders' ? `<a class="btn btn-sm btn-ghost" href="${targetPath.startsWith('#') ? targetPath : '#' + targetPath}">Ouvrir</a>` : ''}<button class="icon-btn" data-action="delete-notification" data-id="${n.id}" aria-label="Supprimer">✖️</button></div></div>`;
+  const isBriefing = n.kind === 'briefing' || n.kind === 'digest';
+  const targetPath = n.url || reminderTargetPath(n);
+  return `<div class="notification-item ${n.read ? '' : 'unread'}">
+    <span class="notification-icon">${isBriefing ? icon('sunrise') : icon('bell')}</span>
+    <div class="notification-body">
+      <strong>${escapeHtml(n.title)}</strong>
+      ${n.message ? `<p class="muted small">${escapeHtml(n.message)}</p>` : ''}
+      <span class="notification-time" title="${escapeHtml(formatReminderAt(n.at))}">${relativeTime(n.at)}</span>
+    </div>
+    <div class="notification-actions">${!n.read ? `<button class="btn btn-sm btn-ghost" data-action="mark-read" data-id="${n.id}">Lu</button>` : ''}${targetPath && targetPath !== '/reminders' ? `<a class="btn btn-sm btn-ghost" href="${targetPath.startsWith('#') ? targetPath : '#' + targetPath}">Ouvrir</a>` : ''}<button class="icon-btn" data-action="delete-notification" data-id="${n.id}" aria-label="Supprimer">${icon('x')}</button></div>
+  </div>`;
 }
 
 export function renderReminders(params = {}, query = {}) {
