@@ -10,10 +10,10 @@ export const NAV = [
     group: 'Principal',
     items: [
       { path: '/', label: 'Accueil', icon: 'home', title: 'Accueil' },
-      { path: '/briefing', label: 'Briefing', icon: 'sunrise', title: 'Briefing du jour' },
+      { path: '/briefing', label: 'Résumé', icon: 'sunrise', title: 'Résumé du jour' },
       { path: '/projects', label: 'Projets', icon: 'projects', title: 'Projets' },
       { path: '/tasks', label: 'Tâches', icon: 'tasks', title: 'Tâches' },
-      { path: '/kanban', label: 'Kanban', icon: 'kanban', title: 'Kanban' },
+      { path: '/kanban', label: 'Tableau', icon: 'kanban', title: 'Tableau' },
       { path: '/calendar', label: 'Calendrier', icon: 'calendar', title: 'Calendrier' },
     ],
   },
@@ -25,15 +25,15 @@ export const NAV = [
       { path: '/journal', label: 'Journal', icon: 'journal', title: 'Journal' },
       { path: '/notes', label: 'Notes', icon: 'notes', title: 'Notes' },
       { path: '/goals', label: 'Objectifs', icon: 'goals', title: 'Objectifs' },
-      { path: '/focus', label: 'Focus', icon: 'focus', title: 'Focus' },
-      { path: '/chronicle', label: 'Chronique', icon: 'chronicle', title: 'Chronique — tout retracer' },
+      { path: '/focus', label: 'Concentration', icon: 'focus', title: 'Concentration' },
+      { path: '/chronicle', label: 'Historique', icon: 'chronicle', title: 'Historique' },
     ],
   },
   {
     group: 'Analyse',
     items: [
       { path: '/stats', label: 'Statistiques', icon: 'stats', title: 'Statistiques' },
-      { path: '/review', label: 'Revue hebdo', icon: 'review', title: 'Revue hebdomadaire' },
+      { path: '/review', label: 'Bilan', icon: 'review', title: 'Bilan de la semaine' },
       { path: '/search', label: 'Recherche', icon: 'search', title: 'Recherche' },
     ],
   },
@@ -88,7 +88,7 @@ export const SIMPLE_NAV = [
 export function isSimpleMode() { return getState().settings.simpleMode !== false; }
 
 export function titleForPath(path) {
-  if (path === '/briefing') return 'Briefing';
+  if (path === '/briefing') return 'Résumé du jour';
   const item = allNavItems().find((i) => i.path === path);
   if (item) return item.title || item.label;
   if (path.startsWith('/projects/')) return 'Projet';

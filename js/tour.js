@@ -9,25 +9,25 @@ import { todayStr } from './core.js';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const STEPS = [
-  { route: '/', target: null, title: 'Atlas en deux minutes', text: 'Un tour animé de l’essentiel : capturer, choisir une action, retrouver le reste. Rien n’est modifié pendant le tour.', intro: true },
-  { route: '/', target: ['#simple-title', '.hero-title'], title: 'Bienvenue dans Atlas', text: 'Atlas est ton carnet personnel : ce que tu dois faire, ce que tu suis et ce que tu apprends. Tout reste sur cet appareil, sauf si tu crées un compte.' },
-  { route: '/', target: ['#simple-capture-input', '[data-action="create-task"]'], title: 'Écris une action', text: 'Un verbe et un résultat suffisent. Date, priorité, projet, tag ou durée peuvent tenir dans la même phrase.', example: 'Appeler Paul demain p2 @{Perso} 15m' },
-  { route: '/', target: ['.simple-capture-preview', '.hero-sub'], title: 'Atlas montre ce qu’il a compris', text: 'Cet aperçu s’actualise pendant que tu tapes. Rien n’est créé avant le clic sur « Ajouter ».', example: 'demain → 10 déc. · p2 → Haute · 15m → 15 min' },
-  { route: '/', target: ['.simple-priorities .task-card', '.task-card', '.grid-2 .card'], title: 'Une seule chose à la fois', text: 'Trois priorités maximum. Commence par la première, termine-la, puis reviens. Le reste peut attendre.', example: 'La première ligne est toujours la prochaine action.' },
-  { route: '/', target: ['.briefing-strip'], title: 'Le point du jour', text: 'Un résumé court : ce qui est prévu, ce qui bloque, et par quoi commencer. Ouvre-le quand tu es perdu.', example: 'Agenda, retards, habitudes, prochaine action.' },
-  { route: '/briefing', target: ['.briefing-next'], title: 'Le briefing complet', text: 'La page Briefing rassemble ton agenda, tes priorités, tes habitudes, ce qui est en retard ou bloqué, et une prochaine action. Ouvre-la quand tu ne sais plus où tu en es.', example: 'Matin : planifier. Soir : refermer la journée.' },
-  { route: '/tasks', target: ['#quick-add-task', '.page-toolbar'], title: 'Toutes tes tâches', text: 'Ici tu retrouves tout, avec des vues : Aujourd’hui, En retard, Un jour, Terminé. Une tâche peut avoir un projet, une échéance, des sous-tâches et des commentaires.', example: 'Filtre par projet ou par priorité en Mode avancé.' },
-  { route: '/kanban', target: ['.kanban-card', '.kanban-col-head', '.kanban'], title: 'Le Kanban', text: 'La même liste, en colonnes À faire / En cours / Terminé. Glisse une carte pour la faire avancer, ou utilise les flèches au clavier.', example: 'Une seule carte en cours à la fois, c’est plus sain.' },
-  { route: '/projects', target: ['.page-toolbar', '.simple-projects .card', '.projects-grid .card', '.page'], title: 'Les projets', text: 'Un projet regroupe les actions qui servent le même résultat. Sa fiche montre la prochaine action, les blocages, les jalons et la progression.', example: 'Crée un projet seulement si plusieurs actions vont ensemble.' },
-  { route: '/calendar', target: ['.view-toggle'], title: 'Le calendrier', text: 'Ce qui est prévu, par mois, semaine ou agenda. Les événements, échéances et entrées de journal se retrouvent au même endroit. Tu peux importer un emploi du temps ICS.', example: 'Mois pour voir loin, agenda pour voir proche.' },
-  { route: '/notes', target: ['[data-action="create-note"]', '.page-toolbar'], title: 'Les notes', text: 'Des notes Markdown libres : idées, cours, comptes rendus. Tu peux les relier avec [[Note]], ajouter des checklists et retrouver les backlinks.', example: 'Notes = savoir. Tâches = actions.' },
-  { route: '/habits', target: ['.habit-card', '[data-action="create-habit"]', '.page-toolbar'], title: 'Les habitudes', text: 'Une habitude est une action répétée. Marque aujourd’hui, ou choisis « repos » : un jour sauté ne casse pas ta série.', example: 'Sport, lecture, eau : une petite chose à la fois.' },
-  { route: '/journal', target: ['.journal-card', '.page-toolbar', '.page'], title: 'Le journal', text: 'Quelques lignes datées suffisent. Humeur, énergie et tags sont facultatifs. C’est aussi là que le rituel du jour écrit son bilan.', example: 'Une phrase vaut mieux qu’une page vide.' },
-  { route: '/goals', target: ['.goal-card', '.page-toolbar', '.page'], title: 'Les objectifs', text: 'Un objectif mesurable : un nombre, un oui/non, ou des jalons. Ajoute une prochaine action pour qu’il avance vraiment.', example: 'Lire 12 livres cette année.' },
-  { route: '/focus', target: ['.timer-display', '.timer-ring', '.focus-timer-card'], title: 'Le focus', text: 'Un minuteur Pomodoro avec des pauses, une intention, un résultat et la liste des interruptions. Associe une tâche pour compter le temps passé.', example: '25 min de travail, 5 min de pause.' },
-  { route: '/search', target: ['#search-input', '#open-palette'], title: 'Chercher et agir', text: 'La recherche couvre tout le carnet. Ctrl+K ouvre la palette : créer, naviguer, changer de mode, sans chercher dans les menus.', example: 'Tape « cours », ou Ctrl+K puis « nouvelle tâche ».' },
-  { route: '/settings', target: ['#settings-account h2', '#settings-account'], title: 'Les réglages', text: 'Thème, simplicité, compte, notifications, import d’emploi du temps et sauvegarde sont ici. Le Mode simple n’affiche que l’essentiel ; le Mode avancé débloque le reste.', example: 'Compte : synchroniser entre appareils.' },
-  { route: '/', target: null, title: 'À toi de jouer', text: 'Choisis un premier pas. Tu pourras revenir au tutoriel depuis Aide ou Ctrl+K.', final: true },
+  { route: '/', target: null, title: 'Bienvenue ! On fait le tour ?', text: 'Deux minutes pour voir où tout se trouve. Si tu veux arrêter, appuie sur Échap.', intro: true },
+  { route: '/', target: ['#simple-title', '.hero-title'], title: 'Voici ton carnet', text: 'Atlas garde tes idées, tes devoirs et tes projets au même endroit.' },
+  { route: '/', target: ['#simple-capture-input', '[data-action="create-task"]'], title: 'Écris ce que tu dois faire', text: 'Une phrase suffit. Tu n’as pas besoin de remplir des cases.', example: 'Appeler Paul demain' },
+  { route: '/', target: ['.simple-capture-preview', '.hero-sub'], title: 'Atlas a compris', text: 'Il montre la date ou le projet qu’il a reconnus. Tu vérifies, puis tu cliques sur Ajouter.', example: 'demain → la date de demain' },
+  { route: '/', target: ['.simple-priorities .task-card', '.task-card', '.grid-2 .card'], title: 'Une seule chose à la fois', text: 'Trois idées maximum. Fais la première, puis reviens.', example: 'La première ligne est celle à faire maintenant.' },
+  { route: '/', target: ['.briefing-strip'], title: 'Ton résumé du jour', text: 'Un petit point : ce qui est prévu, ce qui est en retard, et par quoi commencer.', example: 'Clique sur Ouvrir pour le voir en entier.' },
+  { route: '/briefing', target: ['.briefing-next'], title: 'Le résumé complet', text: 'Tout ce qui compte aujourd’hui, en une page. Ouvre-le quand tu ne sais plus quoi faire.', example: 'Le matin pour t’organiser, le soir pour finir.' },
+  { route: '/tasks', target: ['#quick-add-task', '.page-toolbar'], title: 'Toutes tes tâches', text: 'Elles sont rangées ici : aujourd’hui, en retard, plus tard, terminées.', example: 'Tu peux en ajouter une en haut.' },
+  { route: '/kanban', target: ['.kanban-card', '.kanban-col-head', '.kanban'], title: 'Le tableau', text: 'Trois colonnes : à faire, en cours, terminé. Glisse une carte pour la faire avancer.', example: 'Une seule carte « en cours » à la fois.' },
+  { route: '/projects', target: ['.page-toolbar', '.simple-projects .card', '.projects-grid .card', '.page'], title: 'Tes projets', text: 'Un projet, c’est un grand but avec plusieurs choses à faire. Exemple : « Faire mon site ».', example: 'Atlas te dit quoi faire ensuite.' },
+  { route: '/calendar', target: ['.view-toggle'], title: 'Ton calendrier', text: 'Ce qui se passe aujourd’hui ou plus tard. Tu peux aussi mettre ton emploi du temps.', example: 'Mois pour voir loin, agenda pour voir proche.' },
+  { route: '/notes', target: ['[data-action="create-note"]', '.page-toolbar'], title: 'Tes notes', text: 'Pour écrire librement : une idée, un cours, une recette. Pour relier deux notes, écris [[le nom de l’autre]].', example: 'Une note peut parler d’une autre note.' },
+  { route: '/habits', target: ['.habit-card', '[data-action="create-habit"]', '.page-toolbar'], title: 'Tes habitudes', text: 'Les choses à refaire souvent : boire de l’eau, lire, bouger. Tu coches chaque jour.', example: 'Un jour raté n’est pas une punition.' },
+  { route: '/journal', target: ['.journal-card', '.page-toolbar', '.page'], title: 'Ton journal', text: 'Quelques lignes sur ta journée : ce que tu as aimé, ce qui t’a embêté, ce que tu retiens.', example: 'Une phrase suffit.' },
+  { route: '/goals', target: ['.goal-card', '.page-toolbar', '.page'], title: 'Tes objectifs', text: 'Un but plus grand : lire 12 livres, courir 10 km. Atlas montre où tu en es.', example: 'Un objectif peut avoir des étapes.' },
+  { route: '/focus', target: ['.timer-display', '.timer-ring', '.focus-timer-card'], title: 'Le minuteur', text: 'Travaille 25 minutes, puis repose-toi 5. Un peu à la fois, sans te disperser.', example: 'Choisis une tâche et lance le minuteur.' },
+  { route: '/search', target: ['#search-input', '#open-palette'], title: 'Tout retrouver', text: 'Écris un mot : Atlas cherche dans tes tâches, tes notes et tes projets. Ctrl+K fait la même chose partout.', example: 'Tape « cours » pour retrouver tes cours.' },
+  { route: '/settings', target: ['#settings-account h2', '#settings-account'], title: 'Tes réglages', text: 'Couleurs, taille du texte, sauvegarde, notifications : tout se règle ici.', example: 'Tu peux changer le mode simple ou avancé.' },
+  { route: '/', target: null, title: 'À toi de jouer !', text: 'Choisis par quoi commencer. Tu peux revoir ce tour dans Aide, ou avec Ctrl+K.', final: true },
 ];
 
 const PAD = 6;
@@ -99,7 +99,7 @@ function renderCard() {
     <div class="tour-actions">
       <span class="tour-dots" aria-hidden="true">${dots}</span>
       ${stepIndex > 0 ? `<button class="btn btn-ghost btn-sm" type="button" data-tour="prev">Précédent</button>` : ''}
-      <button class="btn btn-primary btn-sm" type="button" data-tour="next">${stepIndex === STEPS.length - 1 ? 'Terminer' : step.intro ? 'Commencer' : 'Suivant'}</button>
+      <button class="btn btn-primary" type="button" data-tour="next">${stepIndex === STEPS.length - 1 ? 'Terminer' : step.intro ? 'Commencer' : 'Suivant'}</button>
     </div>`;
   card.setAttribute('aria-labelledby', 'tour-title');
   card.classList.remove('tour-card-in');
@@ -194,8 +194,8 @@ function place() {
 function placeMascot(cardLeft, cardTop, cardWidth, cardHeight, rect, vw, vh) {
   const el = overlay?.querySelector('.tour-mascot');
   if (!el) return;
-  const mw = 76;
-  const mh = 88;
+  const mw = 92;
+  const mh = 106;
   let left = clamp(cardLeft + cardWidth - mw + 16, 8, vw - mw - 8);
   let top = cardTop - mh + 8;
   if (top < 8) {
