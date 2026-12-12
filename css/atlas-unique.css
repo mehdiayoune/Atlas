@@ -765,6 +765,14 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 /* compte & synchronisation */
 .account-form .field { margin-bottom: 12px; }
+.password-wrap { position: relative; display: block; }
+.password-wrap .input { padding-right: 42px; }
+.password-toggle { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+.password-toggle:hover { background: var(--panel-3); color: var(--text); }
+.otp { border: 0; padding: 0; margin: 0 0 12px; }
+.otp-boxes { display: flex; gap: 7px; }
+.otp-box { flex: 1; min-width: 0; aspect-ratio: 1; text-align: center; font-size: 1.35rem; font-weight: 700; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums; }
+.otp-box:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .account-email { font-weight: 650; font-size: 1.05rem; }
 .account-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .account-choice-grid > div { padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); }

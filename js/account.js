@@ -6,6 +6,7 @@ import { openModal, toast, confirmDialog } from './components.js';
 import { downloadFile, todayStr } from './core.js';
 import { renderCurrent } from './router.js';
 import { mergeStates } from './syncMerge.js';
+import { icon } from './icons.js';
 
 const SESSION_KEY = 'atlas-session-v1';
 const SYNC_KEY = 'atlas-sync-v1';
@@ -170,7 +171,9 @@ export function openAccountModal() {
       <form id="account-auth" class="account-form">
         <p class="muted small">Un compte garde une copie de ton carnet sur le serveur et te permet de le retrouver sur un autre appareil. Les données synchronisées quittent cet appareil et le serveur peut les lire.</p>
         <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" autocomplete="email" required></label>
-        <label class="field"><span class="field-label">Mot de passe</span><input class="input" name="password" type="password" autocomplete="current-password" minlength="10" required><span class="field-hint">10 caractères minimum.</span></label>
+        <label class="field"><span class="field-label">Mot de passe</span>
+          <span class="password-wrap"><input class="input" name="password" type="password" autocomplete="current-password" minlength="10" required><button class="password-toggle" type="button" data-password-toggle="password" aria-label="Afficher le mot de passe" aria-pressed="false">${icon('eye')}</button></span>
+          <span class="field-hint">10 caractères minimum.</span></label>
         ${emailVerification === false ? `<p class="muted small">L’envoi d’e-mail n’est pas configuré sur ce serveur : le compte sera créé directement, sans code de confirmation.</p>` : ''}
         <div class="guided-actions">
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Mot de passe oublié</button>
@@ -211,7 +214,7 @@ export function openAccountModal() {
         <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" autocomplete="email" required></label>
         <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="send-reset">Recevoir un code</button></div>
         <label class="field"><span class="field-label">Code reçu</span><input class="input" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
-        <label class="field"><span class="field-label">Nouveau mot de passe</span><input class="input" name="password" type="password" minlength="10" required></label>
+        <label class="field"><span class="field-label">Nouveau mot de passe</span><span class="password-wrap"><input class="input" name="password" type="password" minlength="10" required><button class="password-toggle" type="button" data-password-toggle="password" aria-label="Afficher le mot de passe" aria-pressed="false">${icon('eye')}</button></span></label>
         <div class="guided-actions"><button class="btn btn-primary btn-sm" type="submit">Changer par e-mail</button></div>
       </form>
       <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">
@@ -220,7 +223,7 @@ export function openAccountModal() {
         <p class="muted small">Ou avec ton code de secours, affiché à la création du compte.</p>
         <label class="field"><span class="field-label">E-mail</span><input class="input" name="email" type="email" required></label>
         <label class="field"><span class="field-label">Code de secours</span><input class="input" name="recoveryCode" required placeholder="xxxxxx-xxxxxx-xxxxxx-xxxxxx"></label>
-        <label class="field"><span class="field-label">Nouveau mot de passe</span><input class="input" name="password" type="password" minlength="10" required></label>
+        <label class="field"><span class="field-label">Nouveau mot de passe</span><span class="password-wrap"><input class="input" name="password" type="password" minlength="10" required><button class="password-toggle" type="button" data-password-toggle="password" aria-label="Afficher le mot de passe" aria-pressed="false">${icon('eye')}</button></span></label>
         <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-primary btn-sm" type="submit">Changer le mot de passe</button></div>
       </form>`;
   }
@@ -229,7 +232,13 @@ export function openAccountModal() {
     return `
       <form id="account-verify" class="account-form">
         <p class="muted small">Un code à 6 chiffres a été envoyé à <strong>${escapeHtml(pendingEmail)}</strong>. Il expire dans 24 heures.</p>
-        <label class="field"><span class="field-label">Code reçu</span><input class="input" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus></label>
+        <fieldset class="otp">
+          <legend class="field-label">Code reçu</legend>
+          <div class="otp-boxes" data-otp>
+            ${[0, 1, 2, 3, 4, 5].map((i) => `<input class="otp-box" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="${i === 0 ? 'one-time-code' : 'off'}" aria-label="Chiffre ${i + 1} du code" data-otp-index="${i}" ${i === 0 ? 'autofocus' : ''}>`).join('')}
+          </div>
+          <input type="hidden" name="code" id="otp-value">
+        </fieldset>
         <p class="muted small">Rien reçu ? Vérifie les spams, ou <button class="link-btn" type="button" data-account="resend">renvoie le code</button>.</p>
         <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-primary btn-sm" type="submit">Confirmer</button></div>
       </form>`;
@@ -331,6 +340,27 @@ export function openAccountModal() {
   }
 
   function bindVerify() {
+    const boxes = [...panel.querySelectorAll('.otp-box')];
+    const otpValue = panel.querySelector('#otp-value');
+    const syncOtp = () => { if (otpValue) otpValue.value = boxes.map((box) => box.value.replace(/\D/g, '')).join(''); };
+    boxes.forEach((box, index) => {
+      box.addEventListener('input', () => {
+        box.value = box.value.replace(/\D/g, '').slice(-1);
+        syncOtp();
+        if (box.value && boxes[index + 1]) boxes[index + 1].focus();
+      });
+      box.addEventListener('keydown', (event) => {
+        if (event.key === 'Backspace' && !box.value && boxes[index - 1]) { boxes[index - 1].focus(); boxes[index - 1].value = ''; syncOtp(); event.preventDefault(); }
+      });
+      box.addEventListener('paste', (event) => {
+        event.preventDefault();
+        const digits = (event.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6).split('');
+        digits.forEach((digit, i) => { if (boxes[i]) boxes[i].value = digit; });
+        syncOtp();
+        boxes[Math.min(digits.length, 5)]?.focus();
+      });
+    });
+    boxes[0]?.focus();
     panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
     panel.querySelector('[data-account="resend"]')?.addEventListener('click', async () => {
       try { await resendVerification(pendingEmail); toast('Nouveau code envoyé', 'success'); }
@@ -339,6 +369,7 @@ export function openAccountModal() {
     panel.querySelector('#account-verify')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = (e.target.querySelector('[name="code"]')?.value || '').trim();
+      if (!/^\d{6}$/.test(code)) { toast('Entre les 6 chiffres du code.', 'warning'); return; }
       try { await verifyAccount(pendingEmail, code); mode = 'main'; toast('Adresse confirmée', 'success'); await afterLogin(); }
       catch (error) { toast(error.message, 'warning', 6000); }
     });
@@ -401,6 +432,19 @@ export function openAccountModal() {
   const { el, close: closeModal } = openModal(`<div id="account-panel"></div>`, { title: 'Compte et synchronisation', className: 'modal-md account-modal' });
   close = closeModal;
   panel = el.querySelector('#account-panel');
+  // Œil : afficher / masquer le mot de passe, dans le formulaire concerné.
+  panel.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-password-toggle]');
+    if (!toggle) return;
+    const scope = toggle.closest('form') || panel;
+    const input = scope.querySelector(`input[name="${toggle.dataset.passwordToggle}"]`);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+    toggle.innerHTML = icon(show ? 'eye-off' : 'eye');
+  });
   render();
   return { close, el };
 }
