@@ -771,7 +771,8 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .password-toggle:hover { background: var(--panel-3); color: var(--text); }
 .otp { border: 0; padding: 0; margin: 0 0 12px; }
 .otp-boxes { display: flex; gap: 7px; }
-.otp-box { flex: 1; min-width: 0; aspect-ratio: 1; text-align: center; font-size: 1.35rem; font-weight: 700; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums; }
+.otp-box { flex: 1 1 0; min-width: 0; max-width: 52px; height: 54px; text-align: center; font-size: 1.25rem; font-weight: 700; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .otp-box { height: 46px; font-size: 1.1rem; } }
 .otp-box:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .account-email { font-weight: 650; font-size: 1.05rem; }
 .account-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
