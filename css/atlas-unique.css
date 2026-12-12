@@ -570,6 +570,10 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 @keyframes task-done-flash { 0% { background: color-mix(in srgb, var(--success) 16%, transparent); } 100% { background: transparent; } }
 @keyframes task-check-in { 0% { transform: scale(.6); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
 @keyframes task-title-done { 0%, 100% { opacity: 1; } 40% { opacity: .45; } }
+.task-card.leaving, .task-line.leaving { animation: task-leave .26s var(--ease) forwards; }
+.task-card.leaving .task-title, .task-line.leaving .task-title { text-decoration: line-through; }
+.task-card.leaving .task-check, .task-line.leaving .task-check { animation: task-check-in .26s var(--ease-spring); background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); }
+@keyframes task-leave { 0% { opacity: 1; transform: none; } 55% { opacity: 1; transform: translateX(3px); } 100% { opacity: 0; transform: translateX(14px); } }
 
 #daily-digest-time { text-align: center; }
 .briefing-journal { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }

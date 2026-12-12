@@ -826,23 +826,56 @@ def job_token(device_id: str, reminder_id: str, at: str, stage: int) -> str:
     return hmac.new(secret.encode(), f'{device_id}|{reminder_id}|{at}|{stage}'.encode(), hashlib.sha256).hexdigest()[:40]
 
 
-def reminders_signature(reminders) -> str:
-    rows = sorted((str(r.get('id')), str(r.get('at')), str(r.get('snoozeUntil') or ''), str(r.get('insistence') or 'normal'), bool(r.get('enabled'))) for r in reminders)
+def reminders_signature(device: dict) -> str:
+    rows = sorted((str(r.get('id')), str(r.get('at')), str(r.get('snoozeUntil') or ''), str(r.get('insistence') or 'normal'), bool(r.get('enabled'))) for r in device.get('reminders', []))
+    rows.append(['digest', bool(device.get('digestEnabled')), str(device.get('digestTime') or ''), str(device.get('digestAtKey') or '')])
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def ensure_briefing_job(device: dict, public: str) -> None:
+    """Programme le briefing quotidien (une fois) même application fermée."""
+    if not device.get('digestEnabled'):
+        return
+    jobs = device.setdefault('jobs', {})
+    if any(str(key).startswith('briefing@') for key in jobs):
+        return
+    next_at = str(device.get('digestNextAt') or '')
+    at_key = str(device.get('digestAtKey') or '')
+    if not next_at or not at_key:
+        return
+    try:
+        run_at = datetime.fromisoformat(next_at.replace('Z', '+00:00'))
+    except Exception:
+        return
+    if run_at < now_utc() - timedelta(minutes=5):
+        return
+    token = job_token(device['id'], 'briefing', at_key, 0)
+    if not token:
+        return
+    job = {'job': 'briefing', 'dev': device['id'], 'at': at_key, 't': token}
+    try:
+        message_id = qstash_publish(f'{public}/api/atlas', job, not_before=run_at.timestamp(), dedup_id=f"briefing-{device['id']}-{at_key}")
+    except Exception:
+        message_id = ''
+    if message_id:
+        jobs['briefing@' + at_key] = message_id
 
 
 def refresh_jobs(device: dict) -> None:
     if not qstash_enabled():
         return
-    signature = reminders_signature(device.get('reminders', []))
-    if signature == device.get('jobsHash'):
-        return
-    for message_id in (device.get('jobs') or {}).values():
-        qstash_cancel(message_id)
-    device['jobs'] = {}
-    device['jobsHash'] = signature
+    signature = reminders_signature(device)
+    changed = signature != device.get('jobsHash')
+    if changed:
+        for message_id in (device.get('jobs') or {}).values():
+            qstash_cancel(message_id)
+        device['jobs'] = {}
+        device['jobsHash'] = signature
     public = (device.get('publicUrl') or '').rstrip('/')
     if not public:
+        return
+    if not changed:
+        ensure_briefing_job(device, public)
         return
     for reminder in device.get('reminders', []):
         if not reminder.get('enabled'):
@@ -867,6 +900,43 @@ def refresh_jobs(device: dict) -> None:
                 message_id = ''
             if message_id:
                 device['jobs'][f"{reminder['id']}@{reminder['at']}@{stage}"] = message_id
+    ensure_briefing_job(device, public)
+
+
+def do_briefing_job(body: dict):
+    device_id = str(body.get('dev') or '')
+    at_key = str(body.get('at') or '')
+    expected = job_token(device_id, 'briefing', at_key, 0)
+    if not expected or not hmac.compare_digest(str(body.get('t') or ''), expected):
+        return 401, {'error': 'Job non autorisé'}
+    device = load_device(device_id)
+    if not device:
+        return 404, {'error': 'Appareil inconnu'}
+    if not device.get('digestEnabled'):
+        return 200, {'ok': False, 'skipped': True}
+    date = at_key[:10]
+    pushed = False
+    try:
+        pushed = send_push(device.get('push'), {
+            'title': 'Briefing du jour',
+            'message': 'Ton point du jour est prêt.',
+            'url': '/briefing',
+            'tag': f'atlas-reminder-daily-briefing-{date}',
+            'reminderId': f'daily-briefing-{date}',
+        })
+    except PushGone:
+        device['push'] = None
+    # Prochaine occurrence : +1 jour, puis replanification complète.
+    try:
+        next_dt = datetime.fromisoformat(str(device.get('digestNextAt') or '').replace('Z', '+00:00')) + timedelta(days=1)
+        device['digestNextAt'] = next_dt.isoformat()
+        device['digestAtKey'] = f"{next_dt.date().isoformat()}T{at_key[11:16]}"
+    except Exception:
+        pass
+    device['jobsHash'] = ''
+    refresh_jobs(device)
+    save_device(device)
+    return 200, {'ok': pushed}
 
 
 def do_push_due(handler, body=None):
@@ -1125,6 +1195,20 @@ def do_sync(handler):
         if not feed:
             device['feedText'] = ''
             device['feedUpdatedAt'] = ''
+    if 'digest' in body:
+        import re
+        digest = body.get('digest') if isinstance(body.get('digest'), dict) else {}
+        device['digestEnabled'] = bool(digest.get('enabled'))
+        device['digestTime'] = str(digest.get('time') or '08:30')[:5]
+        at_key = str(digest.get('at') or '')
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}', at_key):
+            device['digestAtKey'] = at_key
+        next_at = str(digest.get('nextAt') or '')
+        try:
+            datetime.fromisoformat(next_at.replace('Z', '+00:00'))
+            device['digestNextAt'] = next_at
+        except Exception:
+            pass
     if 'push' in body:
         push = body.get('push')
         if push is None:
@@ -1318,6 +1402,8 @@ class handler(BaseHTTPRequestHandler):
                 body = parse_body(self)
                 if isinstance(body, dict) and body.get('job') == 'push-due':
                     status, payload = do_push_due(self, body)
+                elif isinstance(body, dict) and body.get('job') == 'briefing':
+                    status, payload = do_briefing_job(body)
                 else:
                     status, payload = 400, {'error': 'Action inconnue'}
             else:

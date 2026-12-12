@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 import threading
+import time
 from http.server import HTTPServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
@@ -54,12 +55,20 @@ def call(path, method='GET', body=None, token=None):
     headers = {'Content-Type': 'application/json', 'Connection': 'close'}
     if token:
         headers['Authorization'] = f'Bearer {token}'
-    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
-    conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
-    response = conn.getresponse()
-    status, data = response.status, json.loads(response.read().decode())
-    conn.close()
-    return status, data
+    # Le serveur de test mono-thread peut abandonner une connexion ; on réessaie une fois.
+    for attempt in range(2):
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+        try:
+            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+            response = conn.getresponse()
+            status, data = response.status, json.loads(response.read().decode())
+            return status, data
+        except (ConnectionAbortedError, ConnectionResetError, http.client.RemoteDisconnected):
+            if attempt:
+                raise
+            time.sleep(0.15)
+        finally:
+            conn.close()
 
 
 device = 'dev_testdevice01'
@@ -186,6 +195,17 @@ assert status == 401, status
 
 call('/api/atlas?action=sync', 'POST', {'reminders': [{'id': 'r-max', 'title': 'Max', 'at': future, 'insistence': 'max', 'enabled': False}]}, token)
 assert len(cancelled) == 3, cancelled
+
+# --- briefing quotidien programme meme application fermee ---
+published.clear()
+cancelled.clear()
+status, data = call('/api/atlas?action=sync', 'POST', {'digest': {'enabled': True, 'time': '08:30', 'at': '2026-12-13T08:30', 'nextAt': '2026-12-13T08:30:00+00:00'}}, token)
+assert status == 200, (status, data)
+briefing = next((p for p in published if p['payload'].get('job') == 'briefing'), None)
+assert briefing is not None, published
+assert briefing['destination'].endswith('/api/atlas')
+status, _ = call('/api/atlas', 'POST', {**briefing['payload'], 't': 'mauvais-jeton'})
+assert status == 401, status
 
 server.shutdown()
 print('API FLOW OK')

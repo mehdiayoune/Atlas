@@ -19,7 +19,7 @@ import { renderHelp, mountHelp } from './pages/help.js';
 
 import { renderShell, setPageTitle, setActiveNav, titleForPath, updateSidebarProfile, updateThemeToggle, updateNotificationBadge } from './layout.js';
 import { parseRoute, matchPath, navigate, setRenderer, redirectLegacyHash, renderWithTransition } from './router.js';
-import { getState, setProfile, setSettings, onChange, undoLast, replaceState, STORAGE_KEY } from './store.js';
+import { getState, setProfile, setSettings, onChange, undoLast, replaceState, STORAGE_KEY, getTask, toggleTask } from './store.js';
 import { escapeHtml, todayStr } from './core.js';
 import { closeAllModals, toast } from './components.js';
 import { slugifyHeading } from './markdown.js';
@@ -400,6 +400,21 @@ function boot() {
   });
   document.addEventListener('keydown', onGlobalKeydown);
   document.addEventListener('pointerdown', onInteractionFeedback);
+
+  // Une seule animation de validation pour toutes les tâches de l’app.
+  document.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-action="toggle-task"]');
+    if (!btn) return;
+    const card = btn.closest('.task-card, .task-line, .kanban-card, .habit-row, tr');
+    const task = getTask(btn.dataset.id);
+    if (!card || !task || task.status === 'done') return; // rouvrir : comportement normal
+    event.stopPropagation();
+    event.preventDefault();
+    if (card.classList.contains('leaving')) return; // double clic : on ignore
+    card.classList.add('leaving');
+    btn.classList.add('check-anim');
+    setTimeout(() => toggleTask(btn.dataset.id), 260);
+  }, true);
 
   document.addEventListener('atlas:palette', () => openPalette());
   document.addEventListener('atlas:quickadd', (e) => openQuickAdd(e.detail?.type || 'task', { title: e.detail?.title || '' }));

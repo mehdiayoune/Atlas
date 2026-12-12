@@ -122,7 +122,10 @@ export async function syncDevice(subscriptionOverride = null) {
   const reminders = (s.reminders || []).filter((r) => r.enabled && r.at).slice(0, 200).map((r) => ({ id: r.id, title: r.title, message: r.message, at: r.at, snoozeUntil: r.snoozeUntil || '', repeat: r.repeat, insistence: r.insistence || 'normal', enabled: true }));
   let subscription = subscriptionOverride;
   if (subscription === null) { const registration = await navigator.serviceWorker.ready; subscription = (await registration.pushManager.getSubscription())?.toJSON() || null; }
-  const result = await api('sync', { method: 'POST', body: { reminders, feedUrl, push: subscription } });
+  const digestNext = (() => { const [h, m] = String(s.settings.dailyDigestTime || '08:30').split(':').map(Number); const d = new Date(); d.setHours(h || 8, m || 30, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); return d; })();
+  const atKey = `${digestNext.getFullYear()}-${String(digestNext.getMonth() + 1).padStart(2, '0')}-${String(digestNext.getDate()).padStart(2, '0')}T${String(digestNext.getHours()).padStart(2, '0')}:${String(digestNext.getMinutes()).padStart(2, '0')}`;
+  const digest = { enabled: !!s.settings.dailyDigest, time: s.settings.dailyDigestTime || '08:30', at: atKey, nextAt: digestNext.toISOString() };
+  const result = await api('sync', { method: 'POST', body: { reminders, feedUrl, push: subscription, digest } });
   updateIdentity({ lastSyncAt: new Date().toISOString() });
   return result;
 }
