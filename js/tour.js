@@ -16,10 +16,11 @@ const STEPS = [
   { route: '/', target: ['.simple-priorities .task-card', '.task-card', '.grid-2 .card'], title: 'Une seule chose à la fois', text: 'Trois idées maximum. Fais la première, puis reviens.', example: 'La première ligne est celle à faire maintenant.' },
   { route: '/', target: ['.briefing-strip'], title: 'Ton résumé du jour', text: 'Un petit point : ce qui est prévu, ce qui est en retard, et par quoi commencer.', example: 'Clique sur Ouvrir pour le voir en entier.' },
   { route: '/briefing', target: ['.briefing-next'], title: 'Le résumé complet', text: 'Tout ce qui compte aujourd’hui, en une page. Ouvre-le quand tu ne sais plus quoi faire.', example: 'Le matin pour t’organiser, le soir pour finir.' },
-  { route: '/tasks', target: ['#quick-add-task', '.page-toolbar'], title: 'Toutes tes tâches', text: 'Elles sont rangées ici : aujourd’hui, en retard, plus tard, terminées.', example: 'Tu peux en ajouter une en haut.' },
+  { route: '/tasks', target: ['#quick-add-task', '.page-toolbar'], title: 'Toutes tes tâches', text: 'Elles sont rangées ici : aujourd’hui, en retard, plus tard, terminées. Tu peux même t’engager sur une seule chose du jour.', example: 'Tu peux en ajouter une en haut.' },
+  { route: '/lists', target: ['#list-create', '.lists-grid .list-card', '.page'], title: 'Tes listes', text: 'Courses, valise, choses à faire : une liste se coche, et se partage en un clic.', example: 'Coche ce que tu as déjà pris.' },
   { route: '/kanban', target: ['.kanban-card', '.kanban-col-head', '.kanban'], title: 'Le tableau', text: 'Trois colonnes : à faire, en cours, terminé. Glisse une carte pour la faire avancer.', example: 'Une seule carte « en cours » à la fois.' },
   { route: '/projects', target: ['.page-toolbar', '.simple-projects .card', '.projects-grid .card', '.page'], title: 'Tes projets', text: 'Un projet, c’est un grand but avec plusieurs choses à faire. Exemple : « Faire mon site ».', example: 'Atlas te dit quoi faire ensuite.' },
-  { route: '/calendar', target: ['.view-toggle'], title: 'Ton calendrier', text: 'Ce qui se passe aujourd’hui ou plus tard. Tu peux aussi mettre ton emploi du temps.', example: 'Mois pour voir loin, agenda pour voir proche.' },
+  { route: '/calendar', target: ['.view-toggle'], title: 'Ton calendrier', text: 'Ce qui se passe aujourd’hui ou plus tard. Tu peux écrire une phrase, glisser une tâche sur un jour, ou importer ton emploi du temps.', example: 'Mois pour voir loin, agenda pour voir proche.' },
   { route: '/notes', target: ['[data-action="create-note"]', '.page-toolbar'], title: 'Tes notes', text: 'Pour écrire librement : une idée, un cours, une recette. Pour relier deux notes, écris [[le nom de l’autre]].', example: 'Une note peut parler d’une autre note.' },
   { route: '/habits', target: ['.habit-card', '[data-action="create-habit"]', '.page-toolbar'], title: 'Tes habitudes', text: 'Les choses à refaire souvent : boire de l’eau, lire, bouger. Tu coches chaque jour.', example: 'Un jour raté n’est pas une punition.' },
   { route: '/journal', target: ['.journal-card', '.page-toolbar', '.page'], title: 'Ton journal', text: 'Quelques lignes sur ta journée : ce que tu as aimé, ce qui t’a embêté, ce que tu retiens.', example: 'Une phrase suffit.' },
@@ -94,6 +95,7 @@ function renderCard() {
       <button class="btn btn-ghost btn-sm" type="button" data-tour-action="journal">Écrire le journal</button>
       <button class="btn btn-ghost btn-sm" type="button" data-tour-action="focus">Lancer un focus</button>
       <button class="btn btn-ghost btn-sm" type="button" data-tour-action="account">Créer un compte</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-tour-action="list">Créer une liste</button>
       <button class="btn btn-ghost btn-sm" type="button" data-tour-action="install">Installer l’application</button>
     </div>` : ''}
     <div class="tour-actions">
@@ -108,19 +110,23 @@ function renderCard() {
 }
 
 function cardPosition(rect, cardWidth, cardHeight, viewportWidth, viewportHeight) {
-  const centeredLeft = clamp(rect.left + rect.width / 2 - cardWidth / 2, MARGIN, viewportWidth - cardWidth - MARGIN);
-  const spaceBelow = viewportHeight - rect.bottom - MARGIN;
-  const spaceAbove = rect.top - MARGIN;
-  const spaceRight = viewportWidth - rect.right - MARGIN;
-  const spaceLeft = rect.left - MARGIN;
-  const candidates = [];
-  if (spaceBelow >= cardHeight) candidates.push({ top: rect.bottom + 12, left: centeredLeft, score: 40 + spaceBelow });
-  if (spaceAbove >= cardHeight) candidates.push({ top: rect.top - cardHeight - 12, left: centeredLeft, score: 30 + spaceAbove });
-  if (spaceRight >= cardWidth) candidates.push({ top: clamp(rect.top, MARGIN, viewportHeight - cardHeight - MARGIN), left: rect.right + 12, score: 20 + spaceRight });
-  if (spaceLeft >= cardWidth) candidates.push({ top: clamp(rect.top, MARGIN, viewportHeight - cardHeight - MARGIN), left: rect.left - cardWidth - 12, score: 10 + spaceLeft });
-  if (candidates.length) return candidates.sort((a, b) => b.score - a.score)[0];
-  // Dernier recours : en bas de l’écran, entièrement visible.
-  return { top: Math.max(MARGIN, viewportHeight - cardHeight - MARGIN), left: centeredLeft };
+  const centeredLeft = rect.left + rect.width / 2 - cardWidth / 2;
+  const sideTop = rect.top;
+  const options = [
+    { top: rect.bottom + 12, left: centeredLeft },              // dessous
+    { top: rect.top - cardHeight - 12, left: centeredLeft },    // dessus
+    { top: sideTop, left: rect.right + 12 },                    // droite
+    { top: sideTop, left: rect.left - cardWidth - 12 },         // gauche
+  ].map((position) => {
+    const left = clamp(position.left, MARGIN, viewportWidth - cardWidth - MARGIN);
+    const top = clamp(position.top, MARGIN, viewportHeight - cardHeight - MARGIN);
+    const overlapWidth = Math.max(0, Math.min(left + cardWidth, rect.right) - Math.max(left, rect.left));
+    const overlapHeight = Math.max(0, Math.min(top + cardHeight, rect.bottom) - Math.max(top, rect.top));
+    return { left, top, overlap: overlapWidth * overlapHeight };
+  });
+  // Le moins de chevauchement possible ; à égalité, plutôt en dessous.
+  options.sort((a, b) => a.overlap - b.overlap || b.top - a.top);
+  return options[0];
 }
 
 function place() {
@@ -132,7 +138,7 @@ function place() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  card.style.maxHeight = `${vh - MARGIN * 2}px`;
+  card.style.maxHeight = `${vh < 640 ? Math.round(vh * 0.56) : vh - MARGIN * 2}px`;
 
   if (!target) {
     spot.hidden = true;
@@ -154,7 +160,12 @@ function place() {
   // On place la cible vers le haut pour laisser la carte respirer en dessous,
   // au lieu de la centrer (la carte chevauchait alors l’élément visé).
   const before = target.getBoundingClientRect();
-  const desiredTop = Math.max(12, Math.min(140, vh * 0.2));
+  const cardHeightNow = card.offsetHeight;
+  // Place la cible pour que la carte tienne dessous si possible, sinon dessus.
+  const maxTopForBelow = vh - cardHeightNow - before.height - MARGIN - 14;
+  let desiredTop;
+  if (maxTopForBelow >= MARGIN) desiredTop = Math.max(MARGIN, Math.min(140, vh * 0.2, maxTopForBelow));
+  else desiredTop = Math.max(MARGIN, Math.min(vh - MARGIN - before.height, cardHeightNow + MARGIN + 14));
   if (Math.abs(before.top - desiredTop) > 4) window.scrollBy(0, before.top - desiredTop);
   const rect = target.getBoundingClientRect();
   spot.hidden = false;
@@ -272,6 +283,7 @@ function runFinalAction(action) {
   else if (action === 'focus') navigate('/focus');
   else if (action === 'account') openAccountModal();
   else if (action === 'install') openInstallGuide();
+  else if (action === 'list') navigate('/lists');
 }
 
 function finish() {

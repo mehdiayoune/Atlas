@@ -825,6 +825,16 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .tour-card.centered { left: 50% !important; top: 50% !important; bottom: auto !important; transform: translate(-50%, -50%); }
 .tour-card.centered-bottom { left: 12px !important; right: 12px; top: auto !important; bottom: 12px !important; width: auto !important; transform: none; }
 .tour-card-in { animation: tour-in .22s var(--ease); }
+@media (max-height: 640px) {
+  .tour-card { padding: 14px 16px; }
+  .tour-card h2 { font-size: 1.12rem; margin-bottom: 4px; }
+  .tour-text { font-size: .9rem; line-height: 1.45; }
+  .tour-example { margin-top: 6px; font-size: .78rem; }
+  .tour-actions { margin-top: 9px; position: sticky; bottom: 0; background: var(--panel); padding-top: 8px; padding-bottom: 2px; }
+  .tour-dots { display: none; }
+  .tour-progressbar { margin-bottom: 8px; }
+  .tour-progress { margin-bottom: 3px; }
+}
 @keyframes tour-in { from { opacity: .6; transform: translateY(5px) scale(.99); } to { opacity: 1; transform: none; } }
 .tour-card h2 { font-size: 1.34rem; margin-bottom: 7px; }
 .tour-text { color: var(--text); font-size: .98rem; line-height: 1.55; margin-bottom: 0; }
