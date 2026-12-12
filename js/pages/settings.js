@@ -10,7 +10,7 @@ import { requestNotificationPermission } from '../reminders.js';
 import { buildICS } from '../ics.js';
 import { openOnboarding } from '../onboarding.js';
 import { canInstall, promptInstall, installHint, openInstallGuide } from '../install.js';
-import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification, diagnosePush } from '../push.js';
+import { pushStatus, enablePushNotifications, disablePushNotifications, testPushNotification, diagnosePush, scheduleClosedTest } from '../push.js';
 import { accountStatus, openAccountModal } from '../account.js';
 import { forceUpdate } from '../update.js';
 import { openTour } from '../tour.js';
@@ -116,6 +116,7 @@ export function renderSettings() {
       <div class="settings-actions">
         <button class="btn btn-ghost btn-sm" type="button" data-action="enable-push">Activer</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="test-push">Tester</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="test-closed">Tester fermé</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="disable-push">Désactiver</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="install-guide">Écran d’accueil</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="push-diagnostic">Diagnostic</button>
@@ -233,6 +234,7 @@ export function mountSettings(root) {
     if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
     if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }
     if (action === 'test-push') { if (pushStatus().level !== 'on') { toast('Active d’abord les notifications sur cet appareil.', 'warning'); return; } try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
+    if (action === 'test-closed') { try { await scheduleClosedTest(); toast('Notification programmée dans 30 s. Ferme Atlas maintenant.', 'success', 8000); } catch (err) { toast(err.message || 'Programmation impossible', 'warning', 6000); } return; }
     if (action === 'install-pwa') {
       if (!canInstall()) { toast(installHint(), 'info', 6000); return; }
       const choice = await promptInstall();

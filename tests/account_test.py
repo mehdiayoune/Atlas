@@ -10,6 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
 
 import atlas  # noqa: E402
 
+# Le HTML du mail échappe tout ce qu’on y injecte.
+assert '<script>' not in atlas.render_email_html('<script>alert(1)</script>', 'intro', '123456', 'note')
+
 memory = {}
 counters = {}
 sets = {}
@@ -138,9 +141,10 @@ os.environ['ATLAS_SMTP_FROM'] = 'atlas@example.com'
 sent = {}
 
 
-def fake_send(to, subject, text):
+def fake_send(to, subject, text, html=''):
     sent['to'] = to
     sent['text'] = text
+    sent['html'] = html
     sent['code'] = re.search(r'(\d{6})', text).group(1)
 
 
@@ -149,6 +153,7 @@ email2 = 'nouveau@example.com'
 status, data = call('/api/atlas?action=register', 'POST', {'email': email2, 'password': password})
 assert status == 200 and data.get('needsVerification') is True and 'token' not in data, (status, data)
 assert sent.get('to') == email2 and sent.get('code'), sent
+assert sent.get('html') and sent['code'] in sent['html'], 'mail HTML attendu'
 
 status, data = call('/api/atlas?action=login', 'POST', {'email': email2, 'password': password})
 assert status == 403 and data.get('needsVerification') is True, (status, data)

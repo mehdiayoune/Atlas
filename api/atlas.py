@@ -447,9 +447,44 @@ def smtp_configured() -> bool:
     return bool(env('ATLAS_SMTP_HOST') and env('ATLAS_SMTP_FROM'))
 
 
-def send_email(to: str, subject: str, text: str) -> None:
+def render_email_html(title: str, intro: str, code: str, note: str) -> str:
+    import html as html_lib
+    safe = lambda value: html_lib.escape(str(value or ''))
+    app_url = env('ATLAS_PUBLIC_URL', 'https://atlas-six-blush.vercel.app')
+    return f'''<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe(title)}</title></head>
+<body style="margin:0;padding:0;background:#efeade;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efeade;padding:28px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fbf8ee;border:1px solid #e3dbc8;border-radius:18px;overflow:hidden;">
+        <tr><td style="padding:26px 28px 6px;">
+          <div style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#8a6a2f;font-weight:700;">Atlas</div>
+          <h1 style="margin:10px 0 8px;font-size:22px;line-height:1.25;color:#1d2a26;font-weight:700;">{safe(title)}</h1>
+          <p style="margin:0;color:#4f5c53;font-size:15px;line-height:1.55;">{safe(intro)}</p>
+        </td></tr>
+        <tr><td style="padding:20px 28px 8px;">
+          <div style="background:#f1ebdc;border:1px solid #d9cfb8;border-radius:12px;padding:18px;text-align:center;">
+            <div style="font-size:12px;color:#6b5a3a;margin-bottom:6px;">Ton code</div>
+            <div style="font-family:'SF Mono',Consolas,monospace;font-size:32px;letter-spacing:8px;color:#1d2a26;font-weight:700;">{safe(code)}</div>
+          </div>
+        </td></tr>
+        <tr><td style="padding:12px 28px 24px;">
+          <p style="margin:0 0 18px;color:#4f5c53;font-size:14px;line-height:1.55;">{safe(note)}</p>
+          <a href="{safe(app_url)}" style="display:inline-block;background:#1d2a26;color:#efeade;text-decoration:none;font-size:14px;font-weight:600;padding:11px 18px;border-radius:999px;">Ouvrir Atlas</a>
+        </td></tr>
+        <tr><td style="padding:16px 28px;border-top:1px solid #e3dbc8;color:#6b756a;font-size:12px;line-height:1.5;">
+          Si tu n’es pas à l’origine de cette demande, ignore simplement cet e-mail.<br>Message automatique : ne réponds pas à cet e-mail.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>'''
+
+
+def send_email(to: str, subject: str, text: str, html: str = '') -> None:
     import smtplib
     from email.message import EmailMessage
+    from email.utils import formataddr
     host = env('ATLAS_SMTP_HOST')
     port = int(env('ATLAS_SMTP_PORT') or 587)
     user = env('ATLAS_SMTP_USER')
@@ -458,10 +493,12 @@ def send_email(to: str, subject: str, text: str) -> None:
     if not host or not sender:
         raise RuntimeError('Envoi d’e-mail non configuré')
     message = EmailMessage()
-    message['From'] = sender
+    message['From'] = sender if '<' in sender else formataddr(('Atlas', sender))
     message['To'] = to
     message['Subject'] = subject
     message.set_content(text)
+    if html:
+        message.add_alternative(html, subtype='html')
     with smtplib.SMTP(host, port, timeout=12) as smtp:
         smtp.starttls()
         if user:
@@ -501,7 +538,8 @@ def do_register(handler):
         code = new_verification(user)
         try:
             send_email(email, 'Atlas : confirme ton adresse e-mail',
-                       f'Bonjour,\n\nTon code de confirmation Atlas est : {code}\n\nIl expire dans 24 heures.\nSi tu n’as pas créé de compte, ignore cet e-mail.')
+                       f'Bonjour,\n\nTon code de confirmation Atlas est : {code}\n\nIl expire dans 24 heures.\nSi tu n’as pas créé de compte, ignore cet e-mail.',
+                       render_email_html('Confirme ton adresse', 'Ton compte Atlas est presque prêt. Entre ce code pour confirmer que cette adresse est bien la tienne.', code, 'Ce code expire dans 24 heures.'))
         except Exception:
             return 502, {'error': 'Impossible d’envoyer l’e-mail de confirmation. Vérifie l’adresse ou réessaie plus tard.'}
         redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
@@ -614,7 +652,8 @@ def do_request_reset(handler):
         user['resetAttempts'] = 0
         try:
             send_email(email, 'Atlas : réinitialisation du mot de passe',
-                       f'Bonjour,\n\nTon code de réinitialisation Atlas : {code}\n\nIl expire dans 30 minutes.\nSi tu n’as rien demandé, ignore cet e-mail.')
+                       f'Bonjour,\n\nTon code de réinitialisation Atlas : {code}\n\nIl expire dans 30 minutes.\nSi tu n’as rien demandé, ignore cet e-mail.',
+                       render_email_html('Nouveau mot de passe', 'Tu as demandé à changer ton mot de passe Atlas. Entre ce code pour continuer.', code, 'Ce code expire dans 30 minutes.'))
             redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
         except Exception:
             pass
@@ -901,6 +940,62 @@ def refresh_jobs(device: dict) -> None:
             if message_id:
                 device['jobs'][f"{reminder['id']}@{reminder['at']}@{stage}"] = message_id
     ensure_briefing_job(device, public)
+
+
+def do_device_status(handler):
+    device = authenticate(handler)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    return 200, {
+        'push': bool(device.get('push')),
+        'jobs': len(device.get('jobs') or {}),
+        'digestEnabled': bool(device.get('digestEnabled')),
+        'digestNextAt': device.get('digestNextAt') or '',
+    }
+
+
+def do_schedule_test(handler):
+    device = authenticate(handler, create=True)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    if not qstash_enabled():
+        return 501, {'error': 'Planificateur non configuré'}
+    public = (device.get('publicUrl') or '').rstrip('/')
+    if not public:
+        return 400, {'error': 'Adresse publique inconnue'}
+    run_at = now_utc() + timedelta(seconds=30)
+    at_key = run_at.strftime('%Y-%m-%dT%H:%M')
+    token = job_token(device['id'], 'test', at_key, 0)
+    if not token:
+        return 500, {'error': 'Secret du cron manquant'}
+    job = {'job': 'test', 'dev': device['id'], 'at': at_key, 't': token}
+    try:
+        message_id = qstash_publish(f'{public}/api/atlas', job, not_before=run_at.timestamp(), dedup_id=f"test-{device['id']}-{at_key}")
+    except Exception:
+        message_id = ''
+    if not message_id:
+        return 502, {'error': 'Programmation impossible'}
+    device.setdefault('jobs', {})['test@' + at_key] = message_id
+    save_device(device)
+    return 200, {'ok': True, 'at': run_at.isoformat()}
+
+
+def do_test_job(body: dict):
+    device_id = str(body.get('dev') or '')
+    at_key = str(body.get('at') or '')
+    expected = job_token(device_id, 'test', at_key, 0)
+    if not expected or not hmac.compare_digest(str(body.get('t') or ''), expected):
+        return 401, {'error': 'Job non autorisé'}
+    device = load_device(device_id)
+    if not device:
+        return 404, {'error': 'Appareil inconnu'}
+    pushed = False
+    try:
+        pushed = send_push(device.get('push'), {'title': 'Test Atlas', 'message': 'Si tu vois ceci, les notifications marchent même Atlas fermé.', 'url': '/briefing', 'tag': 'atlas-reminder-test'})
+    except PushGone:
+        device['push'] = None
+        save_device(device)
+    return 200, {'ok': pushed}
 
 
 def do_briefing_job(body: dict):
@@ -1332,12 +1427,13 @@ def route(method: str, action: str, handler):
         storage = bool(env('ATLAS_REDIS_URL') and env('ATLAS_REDIS_TOKEN'))
         email_verification = smtp_configured()
         scheduler = qstash_enabled()
+        cron_secret = bool(env('ATLAS_CRON_SECRET') or env('CRON_SECRET'))
         ai = bool(env('ATLAS_AI_URL') and env('ATLAS_AI_KEY'))
         try:
             public = vapid_public_key()
-            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'ai': ai}
+            return 200, {'vapidPublicKey': public, 'push': True, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'cronSecret': cron_secret, 'ai': ai}
         except Exception:
-            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'ai': ai}
+            return 200, {'vapidPublicKey': '', 'push': False, 'storage': storage, 'emailVerification': email_verification, 'scheduler': scheduler, 'cronSecret': cron_secret, 'ai': ai}
     if action == 'health':
         return 200, {'ok': True}
     if action == 'register' and method == 'POST':
@@ -1362,6 +1458,10 @@ def route(method: str, action: str, handler):
         return do_delete_account(handler)
     if action == 'push-due' and method in ('GET', 'POST'):
         return do_push_due(handler)
+    if action == 'device-status' and method == 'GET':
+        return do_device_status(handler)
+    if action == 'schedule-test' and method == 'POST':
+        return do_schedule_test(handler)
     if action == 'assistant' and method == 'POST':
         return do_assistant(handler)
     if action == 'sync-state' and method == 'POST':
@@ -1404,6 +1504,8 @@ class handler(BaseHTTPRequestHandler):
                     status, payload = do_push_due(self, body)
                 elif isinstance(body, dict) and body.get('job') == 'briefing':
                     status, payload = do_briefing_job(body)
+                elif isinstance(body, dict) and body.get('job') == 'test':
+                    status, payload = do_test_job(body)
                 else:
                     status, payload = 400, {'error': 'Action inconnue'}
             else:

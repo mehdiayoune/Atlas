@@ -207,6 +207,19 @@ assert briefing['destination'].endswith('/api/atlas')
 status, _ = call('/api/atlas', 'POST', {**briefing['payload'], 't': 'mauvais-jeton'})
 assert status == 401, status
 
+# --- test ferme : programmer un job, vérifier le jeton puis l’exécuter ---
+published.clear()
+status, data = call('/api/atlas?action=schedule-test', 'POST', {}, token)
+assert status == 200 and data.get('at'), (status, data)
+test_job = next((p['payload'] for p in published if p['payload'].get('job') == 'test'), None)
+assert test_job, published
+status, _ = call('/api/atlas', 'POST', {**test_job, 't': 'mauvais'})
+assert status == 401, status
+status, data = call('/api/atlas', 'POST', test_job)
+assert status == 200, (status, data)
+status, data = call('/api/atlas?action=device-status', token=token)
+assert status == 200 and 'jobs' in data, (status, data)
+
 server.shutdown()
 print('API FLOW OK')
 

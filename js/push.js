@@ -86,6 +86,7 @@ export async function diagnosePush() {
   const config = await api('config', { auth: false }).catch(() => ({}));
   const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
   const subscription = registration?.pushManager ? await registration.pushManager.getSubscription().catch(() => null) : null;
+  const status = await api('device-status').catch(() => null);
   const lines = [
     ['HTTPS ou localhost', location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname), 'Ouvre Atlas sur son adresse https (Vercel).'],
     ['Notifications gérées par ce navigateur', pushSupported(), 'Firefox iOS ou un vieux navigateur peut ne pas les gérer.'],
@@ -95,9 +96,14 @@ export async function diagnosePush() {
     ['Serveur : clés VAPID', !!config.vapidPublicKey, 'ATLAS_VAPID_PUBLIC / PRIVATE manquent sur Vercel.'],
     ['Serveur : stockage', config.storage === true, 'ATLAS_REDIS_URL / TOKEN manquent sur Vercel.'],
     ['Serveur : planificateur (QStash)', config.scheduler === true, 'QSTASH_TOKEN manque : les rappels ne partiront pas à l’heure exacte.'],
+    ['Serveur : secret du cron', config.cronSecret === true, 'ATLAS_CRON_SECRET ou CRON_SECRET manque : aucun job ne peut être signé.'],
+    ['Jobs programmés sur le serveur', !!status && status.jobs > 0, 'Aucun job en attente : active les notifications, puis vérifie QSTASH_TOKEN.'],
   ];
   return lines;
 }
+
+export async function deviceStatus() { return api('device-status'); }
+export async function scheduleClosedTest() { return api('schedule-test', { method: 'POST' }); }
 
 export async function testPushNotification() {
   try { return await api('test', { method: 'POST' }); }
