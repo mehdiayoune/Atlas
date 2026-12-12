@@ -176,7 +176,7 @@ os.environ['ATLAS_CRON_SECRET'] = 'cron-secret-test'
 
 published = []
 cancelled = []
-atlas.qstash_publish = lambda destination, payload=None, not_before=None, dedup_id='': (published.append({'destination': destination, 'payload': payload}) or f'msg_{len(published)}')
+atlas.qstash_publish = lambda destination, payload=None, not_before=None, dedup_id='': (published.append({'destination': destination, 'payload': payload, 'not_before': not_before}) or f'msg_{len(published)}')
 atlas.qstash_cancel = lambda message_id: cancelled.append(message_id)
 
 future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
@@ -205,6 +205,8 @@ assert status == 200, (status, data)
 briefing = next((p for p in published if p['payload'].get('job') == 'briefing'), None)
 assert briefing is not None, published
 assert briefing['destination'].endswith('/api/atlas')
+# Le briefing est bien programmé à l’heure demandée.
+assert int(briefing['not_before']) == int(datetime.fromisoformat('2026-12-13T08:30:00+00:00').timestamp()), briefing
 status, _ = call('/api/atlas', 'POST', {**briefing['payload'], 't': 'mauvais-jeton'})
 assert status == 401, status
 
@@ -220,6 +222,20 @@ status, data = call('/api/atlas', 'POST', test_job)
 assert status == 200, (status, data)
 status, data = call('/api/atlas?action=device-status', token=token)
 assert status == 200 and 'jobs' in data, (status, data)
+
+# --- rappel lointain : pas programmé trop tôt (limite QStash 7 j), puis programmé à l’approche ---
+far = (datetime.now(timezone.utc) + timedelta(days=180)).isoformat()
+far_device = {'id': 'dev_far', 'publicUrl': 'https://atlas.example', 'reminders': [{'id': 'far1', 'title': 'Loin', 'at': far, 'enabled': True, 'insistence': 'normal'}], 'jobs': {}, 'jobsHash': ''}
+published.clear()
+atlas.refresh_jobs(far_device)
+assert not any(p['payload'].get('job') == 'push-due' for p in published), published
+real_now = atlas.now_utc
+try:
+    atlas.now_utc = lambda: real_now() + timedelta(days=176)
+    added = atlas.ensure_reminder_jobs(far_device, 'https://atlas.example')
+finally:
+    atlas.now_utc = real_now
+assert added == 1, (added, published)
 
 server.shutdown()
 print('API FLOW OK')

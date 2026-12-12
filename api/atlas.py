@@ -882,6 +882,45 @@ def reminders_signature(device: dict) -> str:
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+def qstash_horizon() -> timedelta:
+    # QStash gratuit plafonne un délai à 7 jours : on garde une marge.
+    return timedelta(days=max(1, min(int(env('QSTASH_MAX_DELAY_DAYS', '6') or 6), 6)))
+
+
+def ensure_reminder_jobs(device: dict, public: str) -> int:
+    """Programme les rappels qui entrent dans la fenêtre autorisée (les lointains attendent)."""
+    horizon = qstash_horizon()
+    now = now_utc()
+    jobs = device.setdefault('jobs', {})
+    count = 0
+    for reminder in device.get('reminders', []):
+        if not reminder.get('enabled'):
+            continue
+        try:
+            at = datetime.fromisoformat(effective_at(reminder))
+        except Exception:
+            continue
+        for stage in JOB_STAGES.get(reminder.get('insistence') or 'normal', [0]):
+            run_at = at + timedelta(minutes=stage)
+            if run_at < now or run_at > now + horizon:
+                continue
+            key = f"{reminder['id']}@{reminder['at']}@{stage}"
+            if jobs.get(key):
+                continue
+            token = job_token(device['id'], reminder['id'], reminder['at'], stage)
+            if not token:
+                return count
+            job = {'job': 'push-due', 'dev': device['id'], 'rid': reminder['id'], 'at': reminder['at'], 'stage': stage, 't': token}
+            try:
+                message_id = qstash_publish(f'{public}/api/atlas', job, not_before=run_at.timestamp(), dedup_id=f"{device['id']}-{reminder['id']}-{reminder['at']}-{stage}")
+            except Exception:
+                message_id = ''
+            if message_id:
+                jobs[key] = message_id
+                count += 1
+    return count
+
+
 def ensure_briefing_job(device: dict, public: str) -> None:
     """Programme le briefing quotidien (une fois) même application fermée."""
     if not device.get('digestEnabled'):
@@ -925,6 +964,7 @@ def refresh_jobs(device: dict) -> None:
     if not public:
         return
     if not changed:
+        ensure_reminder_jobs(device, public)
         ensure_briefing_job(device, public)
         return
     for reminder in device.get('reminders', []):
@@ -936,7 +976,7 @@ def refresh_jobs(device: dict) -> None:
             continue
         for stage in JOB_STAGES.get(reminder.get('insistence') or 'normal', [0]):
             run_at = at + timedelta(minutes=stage)
-            if run_at < now_utc() - timedelta(minutes=2) or run_at > now_utc() + timedelta(days=60):
+            if run_at < now_utc() - timedelta(minutes=2) or run_at > now_utc() + qstash_horizon():
                 continue
             token = job_token(device['id'], reminder['id'], reminder['at'], stage)
             if not token:
@@ -1425,6 +1465,12 @@ def do_cron(handler):
         if len(sent) > 300:
             for key in list(sent)[:len(sent) - 300]:
                 sent.pop(key, None)
+        # À chaque passage : programmer ce qui entre dans la fenêtre QStash (7 jours max au gratuit).
+        public = (device.get('publicUrl') or '').rstrip('/')
+        if public:
+            ensure_reminder_jobs(device, public)
+            ensure_briefing_job(device, public)
+            changed = True
         if changed:
             save_device(device)
     return 200, summary
