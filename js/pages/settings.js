@@ -1,6 +1,6 @@
 // pages/settings.js — paramètres : profil, thème, accent, export/import, reset, exemples
 import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr, normalizeTimeInput } from '../core.js';
-import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate } from '../store.js';
+import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate, restoreTrash, deleteTrash, emptyTrash } from '../store.js';
 import { loadSampleData } from '../seed.js';
 import { toast, confirmDialog, openModal } from '../components.js';
 import { icon } from '../icons.js';
@@ -47,10 +47,12 @@ export function renderSettings() {
   const pushState = pushStatus();
   const account = accountStatus();
   const errors = readErrors();
+  const trash = s.trash || [];
+  const trashLabels = { project: 'Projet', task: 'Tâche', habit: 'Habitude', journal: 'Journal', note: 'Note', goal: 'Objectif', event: 'Événement', reminder: 'Rappel' };
 
   const sections = [
     ['settings-profile', 'Profil'], ['settings-simple', 'Simplicité'], ['settings-appearance', 'Apparence'],
-    ['settings-reminders', 'Rappels'], ['settings-account', 'Compte'], ['settings-data', 'Données'], ['settings-start', 'Démarrer'], ['settings-shortcuts', 'Raccourcis'],
+    ['settings-reminders', 'Rappels'], ['settings-account', 'Compte'], ['settings-data', 'Données'], ['settings-trash', 'Corbeille'], ['settings-start', 'Démarrer'], ['settings-shortcuts', 'Raccourcis'],
   ];
 
   return `
@@ -155,6 +157,12 @@ export function renderSettings() {
       <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="copy-errors">Copier</button><button class="btn btn-ghost btn-sm" type="button" data-action="email-errors">Envoyer par e-mail</button><button class="btn btn-ghost btn-sm" type="button" data-action="clear-errors">Effacer</button></div>
     </section>` : ''}
 
+    <section class="card" id="settings-trash" style="margin-top:16px">
+      <h2>Corbeille <span class="muted small">${trash.length}</span></h2>
+      <p class="muted small">Ce qui est supprimé reste ${30} jours ici, puis disparaît. Tu peux le restaurer avant.</p>
+      ${trash.length ? `<ul class="trash-list">${trash.slice(0, 30).map((entry) => `<li><div><strong>${escapeHtml(entry.item.title || entry.item.name || 'Sans titre')}</strong><span class="muted small">${escapeHtml(trashLabels[entry.type] || entry.type)} · ${escapeHtml(formatDateFr(String(entry.at).slice(0, 10)))}</span></div><div class="trash-actions"><button class="btn btn-sm btn-ghost" type="button" data-action="restore-trash" data-id="${entry.id}">Restaurer</button><button class="icon-btn" type="button" data-action="delete-trash" data-id="${entry.id}" aria-label="Supprimer définitivement">${icon('trash')}</button></div></li>`).join('')}</ul><div class="settings-actions"><button class="btn btn-sm btn-danger" type="button" data-action="empty-trash">Vider la corbeille</button></div>` : '<p class="muted">Vide.</p>'}
+    </section>
+
     <section class="card" id="settings-start" style="margin-top:16px">
       <h2>Démarrer</h2>
       <p class="muted small">Refaire la prise en main, charger un exemple (ça remplace tout), ou repartir de zéro.</p>
@@ -240,6 +248,9 @@ export function mountSettings(root) {
     }
     if (action === 'open-account') { openAccountModal(); return; }
     if (action === 'start-tour') { openTour(); return; }
+    if (action === 'restore-trash') { const item = restoreTrash(btn.dataset.id); toast(item ? 'Élément restauré' : 'Restauration impossible', item ? 'success' : 'warning'); return; }
+    if (action === 'delete-trash') { if (await confirmDialog('Supprimer définitivement cet élément ?', { title: 'Supprimer', danger: true, confirmText: 'Supprimer' })) { deleteTrash(btn.dataset.id); toast('Supprimé', 'success'); } return; }
+    if (action === 'empty-trash') { if (await confirmDialog('Vider la corbeille ? Tout sera supprimé définitivement.', { title: 'Vider la corbeille', danger: true, confirmText: 'Vider' })) { emptyTrash(); toast('Corbeille vidée', 'success'); } return; }
     if (action === 'copy-errors') { try { await navigator.clipboard.writeText(formatErrorsForCopy()); toast('Journal copié', 'success'); } catch { toast('Copie impossible', 'warning'); } return; }
     if (action === 'email-errors') { try { await reportErrors(); toast('Rapport envoyé sur ton adresse', 'success'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
     if (action === 'clear-errors') { if (await confirmDialog('Effacer le journal d’erreurs ?', { title: 'Effacer', confirmText: 'Effacer' })) { clearErrors(); toast('Journal effacé', 'success'); renderCurrent(); } return; }

@@ -3,7 +3,9 @@ import { uid, nowIso, todayStr, addDays, pickColor, clamp, formatISODate, safeCo
 
 const KEY = 'atlas-os-v1';
 const STORAGE_VERSION = 1;
-const STATE_COLLECTIONS = ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews'];
+const STATE_COLLECTIONS = ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews', 'trash', 'lists'];
+const TRASHABLE = { projects: 'project', tasks: 'task', habits: 'habit', journal: 'journal', notes: 'note', goals: 'goal', events: 'event', reminders: 'reminder' };
+const TRASH_DAYS = 30;
 
 // ---------- état ----------
 export function defaultState() {
@@ -60,6 +62,8 @@ export function defaultState() {
     focusSessions: [],
     reviews: [],
     tombstones: [], // suppressions, pour que la synchronisation ne ressuscite pas un élément
+    trash: [], // éléments supprimés, restaurables pendant 30 jours
+    lists: [], // listes simples (courses, valise…) partageables
   };
 }
 
@@ -74,6 +78,9 @@ function normalizeState(raw) {
     if (!Array.isArray(s[key])) s[key] = [];
   }
   s.tombstones = (Array.isArray(s.tombstones) ? s.tombstones : []).filter((t) => t && t.id).map((t) => ({ id: String(t.id), at: String(t.at || '') })).slice(0, 2000);
+  s.trash = (Array.isArray(s.trash) ? s.trash : []).filter((t) => t && t.id && t.item && t.type).map((t) => ({ id: String(t.id), type: String(t.type), item: t.item, at: String(t.at || '') })).slice(0, 200);
+  const trashLimit = addDays(todayStr(), -TRASH_DAYS);
+  s.trash = s.trash.filter((t) => String(t.at || '').slice(0, 10) >= trashLimit);
   const list = (value) => (Array.isArray(value) ? value : []);
   // réparations : un import malformé ne doit pas casser une page plus tard
   s.habits = s.habits.filter((h) => h && typeof h === 'object').map((h) => ({ target: 1, weekDays: [0, 1, 2, 3, 4, 5, 6], logs: {}, frequency: 'daily', emoji: '🔁', color: '#7c5cff', description: '', createdAt: nowIso(), archived: false, ...h, color: safeColor(h.color, '#7c5cff'), logs: (h && typeof h.logs === 'object' && h.logs) || {} }));
@@ -85,6 +92,7 @@ function normalizeState(raw) {
   s.journal = s.journal.filter((j) => j && typeof j === 'object').map((j) => ({ ...j, tags: list(j.tags) }));
   s.calendarFeeds = s.calendarFeeds.filter((f) => f && typeof f === 'object');
   s.reminders = s.reminders.filter((r) => r && typeof r === 'object');
+  s.lists = s.lists.filter((l) => l && typeof l === 'object').map((l) => ({ title: '', items: [], createdAt: nowIso(), updatedAt: nowIso(), ...l, items: (Array.isArray(l.items) ? l.items : []).filter((i) => i && i.id) }));
   return s;
 }
 
@@ -121,23 +129,105 @@ export function save() {
   emit();
 }
 
-function snapshotIds(s) {
+function snapshotItems(s) {
   const map = {};
-  for (const key of STATE_COLLECTIONS) map[key] = new Set((s[key] || []).map((item) => item?.id).filter(Boolean));
+  for (const key of STATE_COLLECTIONS) map[key] = new Map((s[key] || []).filter((item) => item?.id).map((item) => [item.id, item]));
   return map;
 }
 
-function recordTombstones(before) {
+// Toute suppression passe par mutate : on en profite pour la mettre en corbeille et poser une pierre tombale.
+function recordRemovals(before) {
   const existing = new Map((state.tombstones || []).map((t) => [t.id, t.at]));
-  let changed = false;
+  const trash = state.trash || [];
   for (const key of STATE_COLLECTIONS) {
     const remaining = new Set((state[key] || []).map((item) => item?.id));
-    for (const id of before[key]) if (!remaining.has(id)) { existing.set(id, nowIso()); changed = true; }
+    for (const [id, item] of before[key]) {
+      if (remaining.has(id)) continue;
+      existing.set(id, nowIso());
+      if (TRASHABLE[key]) trash.unshift({ id: uid('trash'), type: TRASHABLE[key], item: JSON.parse(JSON.stringify(item)), at: nowIso() });
+    }
   }
-  if (changed) state.tombstones = [...existing].map(([id, at]) => ({ id, at })).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2000);
+  state.trash = trash.slice(0, 200);
+  state.tombstones = [...existing].map(([id, at]) => ({ id, at })).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 2000);
 }
 
-export function mutate(fn) { const before = snapshotIds(state); const result = fn(state); recordTombstones(before); save(); return result; }
+export function mutate(fn) { const before = snapshotItems(state); const result = fn(state); recordRemovals(before); save(); return result; }
+
+const COLLECTION_BY_TRASH_TYPE = { project: 'projects', task: 'tasks', habit: 'habits', journal: 'journal', note: 'notes', goal: 'goals', event: 'events', reminder: 'reminders' };
+
+export function restoreTrash(id) {
+  return mutate((s) => {
+    const entry = (s.trash || []).find((x) => x.id === id);
+    if (!entry || !entry.item) return null;
+    const collection = s[COLLECTION_BY_TRASH_TYPE[entry.type] || ''];
+    if (!Array.isArray(collection)) return null;
+    if (!collection.some((x) => x.id === entry.item.id)) collection.push(entry.item);
+    s.trash = s.trash.filter((x) => x.id !== id);
+    return entry.item;
+  });
+}
+
+export function deleteTrash(id) { return mutate((s) => { s.trash = (s.trash || []).filter((x) => x.id !== id); }); }
+export function emptyTrash() { return mutate((s) => { s.trash = []; }); }
+
+// ---------- listes simples ----------
+export function getList(id) { return state.lists.find((l) => l.id === id) || null; }
+
+export function createList(data = {}) {
+  return mutate((s) => {
+    const list = { id: uid('list'), title: '', items: [], createdAt: nowIso(), updatedAt: nowIso(), ...data };
+    s.lists.push(list);
+    return list;
+  });
+}
+
+export function updateList(id, patch = {}) {
+  return mutate((s) => {
+    const list = s.lists.find((l) => l.id === id);
+    if (!list) return null;
+    Object.assign(list, patch, { updatedAt: nowIso() });
+    return list;
+  });
+}
+
+export function deleteList(id) {
+  snapshotUndo('Suppression liste');
+  return mutate((s) => { s.lists = s.lists.filter((l) => l.id !== id); });
+}
+
+export function addListItem(listId, text) {
+  const value = String(text || '').trim();
+  if (!value) return;
+  return mutate((s) => {
+    const list = s.lists.find((l) => l.id === listId);
+    if (!list) return;
+    list.items.push({ id: uid('li'), text: value, done: false, createdAt: nowIso() });
+    list.updatedAt = nowIso();
+  });
+}
+
+export function toggleListItem(listId, itemId) {
+  return mutate((s) => {
+    const list = s.lists.find((l) => l.id === listId);
+    const item = list?.items.find((i) => i.id === itemId);
+    if (!item) return;
+    item.done = !item.done;
+    list.updatedAt = nowIso();
+  });
+}
+
+export function deleteListItem(listId, itemId) {
+  return mutate((s) => {
+    const list = s.lists.find((l) => l.id === listId);
+    if (!list) return;
+    list.items = list.items.filter((i) => i.id !== itemId);
+    list.updatedAt = nowIso();
+  });
+}
+
+export function listAsText(list) {
+  return `${list?.title || 'Liste'}\n` + (list?.items || []).map((item) => `${item.done ? '[x]' : '[ ]'} ${item.text}`).join('\n');
+}
 
 // Mutation silencieuse : persiste sans déclencher un re-rendu global (édition en cours, frappe…)
 export function mutateSilent(fn) {

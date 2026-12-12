@@ -1,7 +1,7 @@
 // syncMerge.js — fusion par entité entre cet appareil et le compte.
 // Règle : pour un même id, la version la plus récemment modifiée gagne ; à égalité, le local.
 // Les suppressions passent par des pierres tombales pour ne pas ressusciter un élément.
-const COLLECTIONS = ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews'];
+const COLLECTIONS = ['projects', 'tasks', 'habits', 'journal', 'notes', 'goals', 'events', 'calendarFeeds', 'reminders', 'notifications', 'activities', 'focusSessions', 'reviews', 'trash', 'lists'];
 
 export function entityStamp(item) {
   if (!item) return '';

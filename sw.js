@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v154';
+const CACHE = 'atlas-shell-v156';
 const SHELL = [
   './',
   './index.html',
@@ -59,6 +59,7 @@ const SHELL = [
   './js/pages/searchPage.js',
   './js/pages/settings.js',
   './js/pages/help.js',
+  './js/pages/lists.js',
 ];
 
 self.addEventListener('install', (event) => {

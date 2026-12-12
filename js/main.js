@@ -9,6 +9,7 @@ import { renderJournal, mountJournalList, renderJournalDay, mountJournalDay } fr
 import { renderNotes, mountNotes, renderNote, mountNote } from './pages/notes.js';
 import { renderGoals, mountGoals, renderGoal, mountGoal } from './pages/goals.js';
 import { renderFocus, mountFocus } from './pages/focus.js';
+import { renderLists, mountLists } from './pages/lists.js';
 import { renderChronicle, mountChronicle } from './pages/chronicle.js';
 import { renderStats, mountStats } from './pages/stats.js';
 import { renderReview, mountReview } from './pages/review.js';
@@ -43,7 +44,8 @@ const ROUTES = [
   { path: '/projects/:id', title: 'Projet', render: renderProject, mount: mountProject },
   { path: '/tasks', title: 'Tâches', render: renderTasks, mount: mountTasks },
   { path: '/tasks/:id', title: 'Tâche', render: renderTaskDetail, mount: mountTaskDetail },
-  { path: '/kanban', title: 'Kanban', render: renderKanban, mount: mountKanban },
+  { path: '/kanban', title: 'Tableau', render: renderKanban, mount: mountKanban },
+  { path: '/lists', title: 'Listes', render: renderLists, mount: mountLists },
   { path: '/calendar', title: 'Calendrier', render: renderCalendar, mount: mountCalendar },
   { path: '/reminders', title: 'Rappels', render: renderReminders, mount: mountReminders },
   { path: '/habits', title: 'Habitudes', render: renderHabits, mount: mountHabits },
@@ -78,6 +80,7 @@ const SIMPLE_PAGE_META = {
   '/tasks': { subtitle: 'Capture, choisis une action concrète, termine. Commence par Aujourd’hui ou Boîte de réception.' },
   '/tasks/:id': { subtitle: 'Une action concrète. Titre + projet + échéance suffisent ; sous-tâches, rappels et détails peuvent attendre.' },
   '/kanban': { subtitle: 'Fais avancer une tâche : À faire → En cours → Terminé. Si tu hésites, reviens à Tâches.' },
+  '/lists': { subtitle: 'Une liste = des choses à cocher. Tu peux la partager par message ou la copier.' },
   '/calendar': { subtitle: 'Ici, tu vois quand c’est prévu, pas tout ce qui reste. Choisis un jour pour voir les détails.' },
   '/reminders': { subtitle: 'Un rappel ne remplace pas une tâche. Dis quoi, quand, et si ça se répète.' },
   '/habits': { subtitle: 'Une petite habitude. Marque aujourd’hui. Un jour sauté ou incomplet ne demande pas de punition.' },
@@ -105,6 +108,7 @@ const PAGE_META = {
   '/tasks': { icon: 'tasks', subtitle: 'Capture, priorise, planifie, termine.' },
   '/tasks/:id': { icon: 'task', subtitle: 'Détails, sous-tâches, commentaires, activité.' },
   '/kanban': { icon: 'kanban', subtitle: 'Visualise le flux. Glisse, ou déplace sans souris.' },
+  '/lists': { icon: 'check', subtitle: 'Courses, valise, ménage : des listes à cocher, partageables en un clic.' },
   '/calendar': { icon: 'calendar', subtitle: 'Mois, semaine, agenda. Ce qui est prévu, ce qui reste.' },
   '/reminders': { icon: 'bell', subtitle: 'Rappels, notifications, récurrence, report et briefing.' },
   '/habits': { icon: 'habits', subtitle: 'Une action répétée. Une série qui se construit.' },
@@ -325,6 +329,7 @@ function registerAtlasCommands() {
     { id: 'add-journal', label: 'Écrire le journal', hint: 'Journal', icon: 'journal', keywords: 'journal aujourdhui', run: () => navigate('/journal/' + todayStr()) },
     { id: 'add-habit', label: 'Nouvelle habitude', hint: 'Habitudes', icon: 'habits', keywords: 'ajouter habitude', run: () => openQuickAdd('habit') },
     { id: 'add-event', label: 'Nouvel événement', hint: 'Calendrier', icon: 'calendar', keywords: 'ajouter event evenement', run: () => openQuickAdd('event') },
+    { id: 'new-list', label: 'Nouvelle liste', hint: 'Courses, valise…', icon: 'check', keywords: 'liste courses valise menage partager', run: () => navigate('/lists') },
     { id: 'plan-assistant', label: 'Planifier en une phrase', hint: 'Assistant', icon: 'sunrise', keywords: 'assistant ia phrase planifier evenement calendrier naturel', run: () => { requestPlanAssistant(); navigate('/calendar'); } },
     { id: 'add-goal', label: 'Nouvel objectif', hint: 'Objectifs', icon: 'goals', keywords: 'ajouter objectif', run: () => openQuickAdd('goal') },
     { id: 'add-reminder', label: 'Nouveau rappel', hint: 'Notifications', icon: 'bell', keywords: 'rappel notification snooze digest', run: () => createReminderModal() },
