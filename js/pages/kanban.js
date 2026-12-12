@@ -165,7 +165,7 @@ export function mountKanban(root, params = {}, query = {}) {
         ghost.style.width = `${card.offsetWidth}px`;
         document.body.appendChild(ghost);
         moveGhost(startX, startY);
-        navigator.vibrate?.(15);
+        if (navigator.userActivation?.isActive) navigator.vibrate?.(15);
       }, 260);
 
       function moveGhost(x, y) { if (!ghost) return; ghost.style.left = `${x - 24}px`; ghost.style.top = `${y - 24}px`; }

@@ -3,7 +3,8 @@ import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, fo
 import { parsePlan, describePlan, planConfidence } from '../planParse.js';
 import { askAssistant } from '../assistant.js';
 import { expandEventDates } from '../events.js';
-import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed } from '../store.js';
+import { makeDragSource, makeDropTarget } from '../drag.js';
+import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed, updateTask } from '../store.js';
 import { icon } from '../icons.js';
 import { emptyState, openModal, field, input, textarea, select, toast, formData, confirmDialog, toastUndo } from '../components.js';
 import { navigate } from '../router.js';
@@ -57,7 +58,7 @@ function renderDayPanel(date, s) {
   const projectsDue = s.projects.filter((p) => p.dueDate === date);
 
   return `
-  <section class="card day-panel">
+  <section class="card day-panel" data-date="${date}">
     <div class="section-header">
       <div><h2>${escapeHtml(formatDateFr(date, true))}</h2><p class="muted small">${items.length ? `${items.length} élément${items.length > 1 ? 's' : ''}` : 'Rien de prévu'}</p></div>
       <div class="section-actions">
@@ -343,6 +344,11 @@ export function renderCalendar(params = {}, query = {}) {
   const prevKey = (() => { const d = new Date(year, monthIndex - 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
   const nextKey = (() => { const d = new Date(year, monthIndex + 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
 
+  const planTasks = (s.tasks || [])
+    .filter((t) => t.status !== 'done' && !t.scheduledDate && !t.dueDate)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .slice(0, 12);
+
   const gridHtml = `
     <div class="calendar-grid">
       <div class="calendar-weekdays">${FR_DAYS_SHORT.map((d) => `<div class="calendar-weekday">${d}</div>`).join('')}</div>
@@ -384,6 +390,10 @@ export function renderCalendar(params = {}, query = {}) {
 
   const output = `
   <div class="page calendar-page">
+    ${planTasks.length ? `<section class="plan-rail" aria-label="Tâches à planifier">
+      <div class="plan-rail-head"><h3>À planifier</h3><span class="muted small">Glisse une tâche sur un jour</span></div>
+      <ul class="plan-rail-list">${planTasks.map((t) => `<li class="plan-chip" data-task-id="${t.id}" tabindex="0" title="${escapeHtml(t.title || 'Sans titre')}"><span class="plan-chip-dot" aria-hidden="true"></span>${escapeHtml(t.title || 'Sans titre')}</li>`).join('')}</ul>
+    </section>` : ''}
     <form class="calendar-express" id="calendar-express">
       <input class="input" id="calendar-express-input" placeholder="En une phrase : « cours mardi 14h toutes les semaines »" aria-label="Décrire un événement en une phrase" autocomplete="off">
       <button class="btn btn-primary btn-sm" type="submit">Ajouter</button>
@@ -431,7 +441,7 @@ function renderAgenda(s, startDate = todayStr()) {
   const blocks = days.map((d) => ({ date: d, items: itemsForDate(d, s) })).filter((x) => x.items.length);
   if (!blocks.length) return `<div class="card">${emptyState('calendar', 'Rien de prévu', `Du ${formatDateShortFr(startDate)} au ${formatDateShortFr(addDays(startDate, 20))} : rien pour l’instant.`)}</div>`;
   return `<div class="agenda-list">${blocks.map((b) => `
-      <section class="card agenda-day">
+      <section class="card agenda-day" data-date="${b.date}">
         <h3>${escapeHtml(formatDateFr(b.date, true))} ${b.date === today ? '<span class="chip">Aujourd’hui</span>' : ''}</h3>
         <ul class="event-list">${b.items.map((it) => `
             <li class="event-item" style="--event-color:${it.color}">
@@ -512,6 +522,17 @@ export function mountCalendar(root, params = {}, query = {}) {
       toastUndo(`Ajouté : ${created.title}`, () => deleteEvent(created.id), 6000);
     } finally { if (submit) submit.disabled = false; }
   });
+
+  // Time blocking : glisser une tâche non planifiée sur un jour (souris ou doigt).
+  const DROP_SELECTOR = '.calendar-day[data-date], .day-panel[data-date], .agenda-day[data-date]';
+  const planDrop = (taskId, target) => {
+    const date = target?.dataset?.date;
+    if (!date) return;
+    updateTask(taskId, { scheduledDate: date });
+    toastUndo(`Planifiée le ${formatDateShortFr(date)}`, () => updateTask(taskId, { scheduledDate: '' }), 5000);
+  };
+  root.querySelectorAll('.plan-chip').forEach((chip) => makeDragSource(chip, chip.dataset.taskId, { targetSelector: DROP_SELECTOR, onDrop: planDrop }));
+  root.querySelectorAll(DROP_SELECTOR).forEach((zone) => makeDropTarget(zone, { onDrop: planDrop }));
 
   // clavier calendrier : flèches, Home/End, PageUp/PageDown, Entrée
   root.querySelector('.calendar-days')?.addEventListener('keydown', (e) => {
