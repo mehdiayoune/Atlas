@@ -1,5 +1,5 @@
 // pages/settings.js — paramètres : profil, thème, accent, export/import, reset, exemples
-import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr } from '../core.js';
+import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr, normalizeTimeInput } from '../core.js';
 import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate } from '../store.js';
 import { loadSampleData } from '../seed.js';
 import { toast, confirmDialog, openModal } from '../components.js';
@@ -105,7 +105,7 @@ export function renderSettings() {
       <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="request-notifications" ${reminderPermission === 'unsupported' || reminderPermission === 'denied' ? 'disabled' : ''}>Autoriser les notifications</button><a class="btn btn-ghost btn-sm" href="#/reminders">Centre des rappels</a></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
       <label class="checkbox-field"><input type="checkbox" id="daily-digest" ${settings.dailyDigest ? 'checked' : ''}> Briefing quotidien</label>
-      <label class="field"><span class="field-label">Heure du briefing</span><input class="input" type="time" id="daily-digest-time" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"></label>
+      <label class="field"><span class="field-label">Heure du briefing</span><input class="input" type="text" inputmode="numeric" id="daily-digest-time" placeholder="08:30" maxlength="5" aria-label="Heure du briefing, format heures:minutes" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"><span class="field-hint">Format 08:30 (heures:minutes).</span></label>
       <div class="settings-actions"><a class="btn btn-ghost btn-sm" href="#/briefing">Ouvrir le briefing</a></div>
       <p class="muted small">À l’heure choisie, Atlas crée une notification et un briefing prêt à lire. Si Atlas est fermé, il apparaît à la prochaine ouverture tant que le push n’est pas activé.</p>
 
@@ -201,7 +201,12 @@ export function mountSettings(root) {
   root.querySelector('#reminder-sound')?.addEventListener('change', (e) => setSettings({ reminderSound: e.target.checked }));
   root.querySelector('#reminder-snooze')?.addEventListener('change', (e) => setSettings({ reminderSnoozeMinutes: Math.max(1, Number(e.target.value) || 10) }));
   root.querySelector('#daily-digest')?.addEventListener('change', (e) => setSettings({ dailyDigest: e.target.checked }));
-  root.querySelector('#daily-digest-time')?.addEventListener('change', (e) => setSettings({ dailyDigestTime: e.target.value || '08:30' }));
+  root.querySelector('#daily-digest-time')?.addEventListener('change', (e) => {
+    const normalized = normalizeTimeInput(e.target.value);
+    if (!normalized) { toast('Heure invalide. Format attendu : 08:30', 'warning'); e.target.value = getState().settings.dailyDigestTime || '08:30'; return; }
+    e.target.value = normalized;
+    setSettings({ dailyDigestTime: normalized });
+  });
 
   root.querySelectorAll('[data-action="set-accent"]').forEach((btn) => btn.addEventListener('click', () => { setProfile({ accent: btn.dataset.color }); applyTheme(); }));
 

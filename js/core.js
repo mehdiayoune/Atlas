@@ -241,6 +241,19 @@ export function formatClock(sec) {
   return `${pad(m)}:${pad(r)}`;
 }
 
+// Accepte « 8:3 », « 8h30 », « 0830 » et renvoie « 08:30 » ; renvoie '' si invalide.
+export function normalizeTimeInput(value) {
+  let raw = String(value || '').trim().toLowerCase().replace('h', ':').replace(/[^0-9:]/g, '');
+  let [hourPart, minutePart] = raw.split(':');
+  if (minutePart === undefined) {
+    if (raw.length !== 4) return '';
+    hourPart = raw.slice(0, 2); minutePart = raw.slice(2);
+  }
+  const hour = Number(hourPart); const minute = Number(minutePart);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || hour > 23 || minute > 59) return '';
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 // Une couleur stockée ne doit jamais pouvoir sortir de son attribut HTML.
 export function safeColor(value, fallback = '') {
   const v = String(value ?? '').trim();

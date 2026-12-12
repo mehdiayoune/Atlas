@@ -160,7 +160,7 @@ export function renderBriefing() {
           const pips = h.target > 1 && h.target <= 12
             ? `<span class="habit-pips" aria-hidden="true">${Array.from({ length: h.target }, (_, i) => `<i class="${i < h.count ? 'on' : ''}${justToggled === h.id && i === h.count - 1 ? ' just' : ''}"></i>`).join('')}</span>`
             : '';
-          return `<li><button class="briefing-habit ${h.done ? 'done' : ''} ${h.target > 1 && h.count > 0 && !h.done ? 'partial' : ''} ${justToggled === h.id ? 'just-toggled' : ''}" type="button" data-action="briefing-toggle-habit" data-id="${h.id}"><span class="briefing-habit-emoji">${escapeHtml(h.emoji)}</span><span class="briefing-habit-name">${escapeHtml(h.name)}</span>${pips}<span class="briefing-habit-state muted small">${h.target > 1 ? `${h.count}/${h.target}` : h.done ? 'fait' : 'à faire'}</span></button></li>`;
+          return `<li><button class="briefing-habit ${h.done ? 'done' : ''} ${h.target > 1 && h.count > 0 && !h.done ? 'partial' : ''} ${justToggled === h.id ? 'just-toggled' : ''}" type="button" data-action="briefing-toggle-habit" data-id="${h.id}"><span class="briefing-habit-emoji">${escapeHtml(h.emoji)}</span><span class="briefing-habit-name">${escapeHtml(h.name)}</span>${pips}<span class="briefing-habit-state muted small">${h.target > 1 ? `${h.count}/${h.target}` : h.done ? 'validé' : 'à faire'}</span><span class="briefing-habit-check ${h.done ? 'on' : ''}" aria-hidden="true">✓</span></button></li>`;
         }).join('')}</ul>` : `<p class="muted small">Aucune habitude prévue aujourd’hui.</p>`}
       </section>
 

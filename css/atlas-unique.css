@@ -66,6 +66,7 @@
 .theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; touch-action: manipulation; }
 [hidden] { display: none !important; } /* .form-row et .field écrasaient l’attribut hidden */
+.projects-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 /* Les champs date/heure natifs ont une largeur intrinsèque qui déborde sur certains mobiles. */
 input[type='time'], input[type='date'], input[type='datetime-local'], input[type='month'], input[type='week'] {
   max-width: 100%; min-width: 0; box-sizing: border-box; display: block;
@@ -547,6 +548,30 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 @keyframes undo-fade { 50% { opacity: .45; } }
 .briefing-habit.just-toggled { animation: row-flash .6s var(--ease); }
 @keyframes row-flash { 0% { background: var(--accent-soft); } 100% { background: var(--panel-2); } }
+
+/* Confirmation explicite d’une habitude validée. */
+.briefing-habit-check {
+  position: relative; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-strong);
+  display: grid; place-items: center; font-size: .64rem; color: transparent; flex-shrink: 0;
+  transition: background .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease);
+}
+.briefing-habit-check.on { background: var(--success); border-color: var(--success); color: #fff; }
+.briefing-habit-check.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--success); opacity: 0; }
+.briefing-habit.just-toggled .briefing-habit-check.on { animation: confirm-pop .45s var(--ease-spring); }
+.briefing-habit.just-toggled .briefing-habit-check.on::after { animation: ring-burst .55s var(--ease); }
+@keyframes confirm-pop { 0% { transform: scale(.4); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes ring-burst { 0% { opacity: .65; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.7); } }
+
+/* Validation d’une tâche : seulement celle qui vient d’être cochée. */
+.task-card.just-completed { animation: task-done-flash .7s var(--ease); }
+.task-card.just-completed .task-check { animation: task-check-in .45s var(--ease-spring); }
+.task-card.just-completed .task-title { animation: task-title-done .55s var(--ease); }
+.task-line.just-completed { animation: task-done-flash .7s var(--ease); }
+@keyframes task-done-flash { 0% { background: color-mix(in srgb, var(--success) 16%, transparent); } 100% { background: transparent; } }
+@keyframes task-check-in { 0% { transform: scale(.6); } 55% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes task-title-done { 0%, 100% { opacity: 1; } 40% { opacity: .45; } }
+
+#daily-digest-time { text-align: center; }
 .briefing-journal { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .briefing-journal h3 { margin-bottom: 3px; }
 .briefing-journal p { margin: 0; }

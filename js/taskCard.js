@@ -21,13 +21,15 @@ export function dueClass(dateStr, done = false) {
 export function renderTaskCard(t, s = getState(), opts = {}) {
   const { showProject = true, compact = false, selectable = false, selected = false } = opts;
   const done = t.status === 'done';
+  // Anime seulement la validation qui vient d’avoir lieu, pas toutes les cartes à chaque rendu.
+  const justCompleted = done && t.completedAt && (Date.now() - new Date(t.completedAt).getTime() < 2500);
   const project = t.projectId ? s.projects.find((p) => p.id === t.projectId) : null;
   const prio = priorityOf(t.priority);
   const sub = subtaskProgress(t);
   const due = t.dueDate ? `<span class="chip chip-due ${dueClass(t.dueDate, done)}" title="Échéance">📅 ${escapeHtml(formatDateShortFr(t.dueDate))}${!done ? ` · ${escapeHtml(dueLabel(t.dueDate))}` : ''}</span>` : '';
   const scheduled = t.scheduledDate && t.scheduledDate !== t.dueDate ? `<span class="chip">🗓️ ${escapeHtml(formatDateShortFr(t.scheduledDate))}</span>` : '';
   return `
-    <article class="task-card ${done ? 'is-done' : ''} ${compact ? 'compact' : ''} ${selected ? 'selected' : ''}" data-task-id="${t.id}" tabindex="0" aria-label="Tâche : ${escapeHtml(t.title || 'sans titre')}">
+    <article class="task-card ${done ? 'is-done' : ''} ${justCompleted ? 'just-completed' : ''} ${compact ? 'compact' : ''} ${selected ? 'selected' : ''}" data-task-id="${t.id}" tabindex="0" aria-label="Tâche : ${escapeHtml(t.title || 'sans titre')}">
       ${selectable ? `<input class="task-select" type="checkbox" data-action="select-task" data-id="${t.id}" ${selected ? 'checked' : ''} aria-label="Sélectionner « ${escapeHtml(t.title || 'tâche')} »">` : ''}
       <button class="task-check ${done ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}" aria-label="${done ? 'Rouvrir' : 'Terminer'} la tâche" title="${done ? 'Rouvrir' : 'Terminer'}">${done ? '✔' : ''}</button>
       <div class="task-main">
@@ -61,8 +63,9 @@ export function renderTaskCard(t, s = getState(), opts = {}) {
 
 export function renderTaskLine(t, s = getState()) {
   const done = t.status === 'done';
+  const justCompleted = done && t.completedAt && (Date.now() - new Date(t.completedAt).getTime() < 2500);
   return `
-    <div class="task-line ${done ? 'is-done' : ''}">
+    <div class="task-line ${done ? 'is-done' : ''} ${justCompleted ? 'just-completed' : ''}">
       <button class="task-check ${done ? 'checked' : ''}" data-action="toggle-task" data-id="${t.id}" aria-label="Terminer">${done ? '✔' : ''}</button>
       <a class="task-title" href="#/tasks/${t.id}">${escapeHtml(t.title || 'Sans titre')}</a>
       ${t.dueDate ? `<span class="chip chip-due ${dueClass(t.dueDate, done)}">${escapeHtml(formatDateShortFr(t.dueDate))}</span>` : ''}

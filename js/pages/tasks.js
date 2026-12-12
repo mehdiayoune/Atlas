@@ -105,7 +105,14 @@ function renderSimpleTasks(s, query = {}) {
   let list = applySmartView(s.tasks, view);
   if (q) list = list.filter((t) => `${t.title} ${t.description}`.toLowerCase().includes(q));
   const open = list.filter((t) => t.status !== 'done').sort((a, b) => ((a.scheduledDate || a.dueDate || '9999').localeCompare(b.scheduledDate || b.dueDate || '9999')));
-  const done = list.filter((t) => t.status === 'done');
+  // En vue « Tout », garder les terminées visibles : sinon la carte disparaît
+  // dès la validation et l’animation de récompense ne se voit jamais.
+  const done = view === 'done'
+    ? list
+    : view === 'all'
+      ? s.tasks.filter((t) => t.status === 'done' && (!q || `${t.title} ${t.description}`.toLowerCase().includes(q)))
+      : [];
+  const recentDone = done.some((t) => t.completedAt && Date.now() - new Date(t.completedAt).getTime() < 2500);
   const viewLabel = SMART_VIEWS.find((x) => x.key === view)?.label || 'Tâches';
   const viewHelp = {
     all: 'Toutes les actions non terminées + celles déjà finies. Choisis une prochaine action plutôt que de tout relire.',
@@ -146,7 +153,7 @@ function renderSimpleTasks(s, query = {}) {
       <div class="section-header"><div><h2>${viewLabel}</h2><p class="muted small">${viewHelp}</p></div><span class="chip">${list.length} tâche${list.length > 1 ? 's' : ''}</span></div>
       ${visible.length ? `<div class="task-list">${visible.map((t) => renderTaskCard(t, s, { compact: true, quickSchedule: view !== 'done', inbox: view === 'inbox' })).join('')}</div>`
         : emptyState('check', emptyText[0], emptyText[1], view === 'done' ? '' : '<button class="btn btn-sm btn-primary" data-action="create-task">Ajouter</button>')}
-      ${view !== 'done' && done.length ? `<details class="done-details"><summary>${done.length} terminée${done.length > 1 ? 's' : ''}</summary><div class="task-list">${done.slice(0, 50).map((t) => renderTaskCard(t, s, { compact: true })).join('')}</div></details>` : ''}
+      ${view !== 'done' && done.length ? `<details class="done-details" ${recentDone ? 'open' : ''}><summary>${done.length} terminée${done.length > 1 ? 's' : ''}</summary><div class="task-list">${done.slice(0, 50).map((t) => renderTaskCard(t, s, { compact: true })).join('')}</div></details>` : ''}
     </div>
     <div class="simple-footer">
       <span>Besoin de filtres, sélection, Kanban, sous-tâches… ?</span>
