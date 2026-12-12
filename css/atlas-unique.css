@@ -523,10 +523,30 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .briefing-list li:last-child { border-bottom: none; }
 .briefing-list a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .briefing-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .76rem; min-width: 44px; flex-shrink: 0; }
+.briefing-habits { display: flex; flex-direction: column; gap: 6px; }
 .briefing-habits li { border-bottom: none; padding: 0; }
-.briefing-habit { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 9px; background: var(--panel-2); text-align: left; }
+.briefing-habit {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border-radius: 10px;
+  background: var(--panel-2); border: 1px solid transparent; text-align: left;
+  transition: border-color .16s var(--ease), background .16s var(--ease);
+}
+.briefing-habit:hover { border-color: var(--border); }
 .briefing-habit.done { color: var(--muted); }
-.briefing-habit .muted { margin-left: auto; }
+.briefing-habit-name { flex: 1; min-width: 0; }
+.briefing-habit-state { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.habit-pips { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.habit-pips i { width: 6px; height: 6px; border-radius: 50%; background: var(--panel-3); display: block; }
+.habit-pips i.on { background: var(--accent); }
+.habit-pips i.just { animation: pip-fill .42s var(--ease-spring); }
+@keyframes pip-fill { 0% { transform: scale(.4); } 60% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.briefing-habit.anim-piece { animation: piece-pop .24s var(--ease-spring); }
+.briefing-habit.anim-complete { animation: complete-pop .32s var(--ease-spring); }
+.briefing-habit.anim-undo { animation: undo-fade .24s var(--ease); }
+@keyframes piece-pop { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.04); } }
+@keyframes complete-pop { 0% { transform: scale(1); } 35% { transform: scale(1.06); } 70% { transform: scale(.99); } 100% { transform: scale(1); } }
+@keyframes undo-fade { 50% { opacity: .45; } }
+.briefing-habit.just-toggled { animation: row-flash .6s var(--ease); }
+@keyframes row-flash { 0% { background: var(--accent-soft); } 100% { background: var(--panel-2); } }
 .briefing-journal { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .briefing-journal h3 { margin-bottom: 3px; }
 .briefing-journal p { margin: 0; }
@@ -556,6 +576,26 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .push-diagnostic li.ok > span { color: var(--success); }
 .push-diagnostic li.ko > span { color: var(--danger); }
 .push-diagnostic p { margin: 2px 0 0; }
+
+/* Un même langage partout : barres segmentées, repère de carte, en-têtes éditoriaux. */
+.tabs, .mode-tabs {
+  display: flex; gap: 3px; padding: 3px; background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 11px; overflow-x: auto; justify-content: flex-start;
+}
+.tabs { margin: 14px 0; }
+.tab {
+  padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 500; font-size: .84rem;
+  white-space: nowrap; border: none; transition: background .16s var(--ease), color .16s var(--ease);
+}
+.tab.active { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.mode-tab { padding: 6px 11px; border-radius: 8px; border: none; color: var(--muted); font-size: .8rem; }
+.mode-tab.active { background: var(--panel); border-color: transparent; color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+
+.page-intro {
+  display: flex; align-items: center; gap: 10px; padding: 13px 16px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+.page-intro p { font-size: .86rem; }
 .calendar-express { display: flex; gap: 8px; margin-bottom: 6px; }
 .calendar-express .input { flex: 1; }
 .calendar-express-preview { min-height: 1.3em; margin-bottom: 12px; }
@@ -704,7 +744,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .tour-card.centered-bottom { left: 12px !important; right: 12px; top: auto !important; bottom: 12px !important; width: auto !important; transform: none; }
 .tour-card-in { animation: tour-in .22s var(--ease); }
 @keyframes tour-in { from { opacity: .6; transform: translateY(5px) scale(.99); } to { opacity: 1; transform: none; } }
-.tour-card h3 { font-size: 1.12rem; margin-bottom: 5px; }
+.tour-card h2 { font-size: 1.12rem; margin-bottom: 5px; }
 .tour-text { color: var(--muted); font-size: .87rem; margin-bottom: 0; }
 .tour-example { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
 .tour-example span { font-weight: 650; }
@@ -1061,3 +1101,12 @@ body:has(input:focus, textarea:focus, select:focus) .mobile-bottom-nav { display
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+
+/* Repère de coin commun à toutes les cartes (en dernier pour gagner la cascade). */
+.card {
+  background-color: var(--panel);
+  background-image: linear-gradient(var(--border-strong), var(--border-strong)), linear-gradient(var(--border-strong), var(--border-strong));
+  background-size: 12px 1px, 1px 12px;
+  background-position: right 9px top 9px, right 9px top 9px;
+  background-repeat: no-repeat;
+}

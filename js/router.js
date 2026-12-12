@@ -14,7 +14,9 @@ export function renderWithTransition() {
   try {
     root.classList.add('vt-running');
     const transition = document.startViewTransition(() => renderCurrent());
-    transition.finished.finally(() => root.classList.remove('vt-running'));
+    // Une transition interrompue rejette ready/finished : ce n’est pas une erreur utilisateur.
+    transition.ready?.catch(() => {});
+    transition.finished.catch(() => {}).finally(() => root.classList.remove('vt-running'));
   } catch { root.classList.remove('vt-running'); renderCurrent(); }
 }
 

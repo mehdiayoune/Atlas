@@ -7,6 +7,7 @@ import { eventOccurrencesOn } from './events.js';
 
 const PRIORITY_WEIGHT = { urgent: 4, high: 3, medium: 2, low: 1 };
 const RESURFACE_KEY = 'atlas-resurface-v1';
+let justToggled = '';
 
 function stableHash(text) { let h = 0; for (const c of String(text)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 function readDismissed() { try { return JSON.parse(localStorage.getItem(RESURFACE_KEY) || '{}') || {}; } catch { return {}; } }
@@ -155,7 +156,12 @@ export function renderBriefing() {
 
       <section class="card" aria-labelledby="briefing-habits-title">
         <h3 id="briefing-habits-title">Habitudes</h3>
-        ${b.habits.length ? `<ul class="briefing-list briefing-habits">${b.habits.map((h) => `<li><button class="briefing-habit ${h.done ? 'done' : ''}" type="button" data-action="briefing-toggle-habit" data-id="${h.id}"><span>${escapeHtml(h.emoji)}</span><span>${escapeHtml(h.name)}</span><span class="muted small">${h.target > 1 ? `${h.count}/${h.target}` : h.done ? 'fait' : 'à faire'}</span></button></li>`).join('')}</ul>` : `<p class="muted small">Aucune habitude prévue aujourd’hui.</p>`}
+        ${b.habits.length ? `<ul class="briefing-list briefing-habits">${b.habits.map((h) => {
+          const pips = h.target > 1 && h.target <= 12
+            ? `<span class="habit-pips" aria-hidden="true">${Array.from({ length: h.target }, (_, i) => `<i class="${i < h.count ? 'on' : ''}${justToggled === h.id && i === h.count - 1 ? ' just' : ''}"></i>`).join('')}</span>`
+            : '';
+          return `<li><button class="briefing-habit ${h.done ? 'done' : ''} ${h.target > 1 && h.count > 0 && !h.done ? 'partial' : ''} ${justToggled === h.id ? 'just-toggled' : ''}" type="button" data-action="briefing-toggle-habit" data-id="${h.id}"><span class="briefing-habit-emoji">${escapeHtml(h.emoji)}</span><span class="briefing-habit-name">${escapeHtml(h.name)}</span>${pips}<span class="briefing-habit-state muted small">${h.target > 1 ? `${h.count}/${h.target}` : h.done ? 'fait' : 'à faire'}</span></button></li>`;
+        }).join('')}</ul>` : `<p class="muted small">Aucune habitude prévue aujourd’hui.</p>`}
       </section>
 
       <section class="card" aria-labelledby="briefing-attention-title">
@@ -202,7 +208,21 @@ export function mountBriefing(root) {
     if (!btn) return;
     const action = btn.dataset.action;
     const id = btn.dataset.id;
-    if (action === 'briefing-toggle-habit') toggleHabitDay(id);
+    if (action === 'briefing-toggle-habit') {
+      const btn = e.target.closest('.briefing-habit');
+      if (!btn || btn.dataset.animating === '1') return;
+      const habit = getState().habits.find((h) => h.id === id);
+      if (!habit) return;
+      const day = todayStr();
+      const done = isHabitDone(habit, day);
+      const count = habitDayCount(habit, day);
+      const target = Number(habit.target) || 1;
+      const kind = done ? 'undo' : target > 1 && count < target - 1 ? 'piece' : 'complete';
+      btn.dataset.animating = '1';
+      btn.classList.add(kind === 'piece' ? 'anim-piece' : kind === 'undo' ? 'anim-undo' : 'anim-complete');
+      justToggled = id;
+      setTimeout(() => { toggleHabitDay(id); setTimeout(() => { justToggled = ''; }, 700); }, 240);
+    }
     else if (action === 'briefing-start-focus') navigate(`/focus?task=${encodeURIComponent(id || '')}`);
     else if (action === 'briefing-schedule-tomorrow') updateTask(id, { scheduledDate: addDays(todayStr(), 1) });
     else if (action === 'briefing-write') document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'task' } }));

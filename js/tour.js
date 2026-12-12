@@ -85,7 +85,7 @@ function renderCard() {
   card.innerHTML = `
     <div class="tour-progressbar" aria-hidden="true"><i style="width:${((stepIndex + 1) / STEPS.length) * 100}%"></i></div>
     <p class="tour-progress" aria-live="polite">Étape ${stepIndex + 1} sur ${STEPS.length}</p>
-    <h3 id="tour-title" tabindex="-1">${step.title}</h3>
+    <h2 id="tour-title" tabindex="-1">${step.title}</h2>
     <p class="tour-text">${step.text}</p>
     ${step.example ? `<p class="tour-example"><span>Exemple</span><code>${step.example}</code></p>` : ''}
     ${step.final ? `<div class="tour-final-actions">
