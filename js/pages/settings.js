@@ -14,6 +14,7 @@ import { pushStatus, enablePushNotifications, disablePushNotifications, testPush
 import { accountStatus, openAccountModal } from '../account.js';
 import { forceUpdate } from '../update.js';
 import { openTour } from '../tour.js';
+import { readErrors, clearErrors, formatErrorsForCopy, reportErrors } from '../errorLog.js';
 
 const ACCENTS = [
   { name: 'Violet', value: '#9b7cff' },
@@ -45,6 +46,7 @@ export function renderSettings() {
   const reminderPermission = !('Notification' in window) ? 'unsupported' : Notification.permission;
   const pushState = pushStatus();
   const account = accountStatus();
+  const errors = readErrors();
 
   const sections = [
     ['settings-profile', 'Profil'], ['settings-simple', 'Simplicité'], ['settings-appearance', 'Apparence'],
@@ -146,6 +148,13 @@ export function renderSettings() {
       ${settings.lastBackupAt ? `<p class="muted small">Dernière sauvegarde : ${formatDateFr(settings.lastBackupAt.slice(0, 10))}</p>` : ''}
     </section>
 
+    ${errors.length ? `<section class="card" id="settings-errors" style="margin-top:16px">
+      <h2>Journal d’erreurs</h2>
+      <p class="muted small">${errors.length} erreur${errors.length > 1 ? 's' : ''} enregistrée${errors.length > 1 ? 's' : ''} sur cet appareil. Rien n’est envoyé en ligne.</p>
+      <ul class="error-log-list">${errors.slice(0, 8).map((e) => `<li><strong>${escapeHtml(e.message)}</strong><span class="muted small">${escapeHtml(e.route)} · ${escapeHtml(String(e.at || '').slice(0, 16).replace('T', ' '))}</span></li>`).join('')}</ul>
+      <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="copy-errors">Copier</button><button class="btn btn-ghost btn-sm" type="button" data-action="email-errors">Envoyer par e-mail</button><button class="btn btn-ghost btn-sm" type="button" data-action="clear-errors">Effacer</button></div>
+    </section>` : ''}
+
     <section class="card" id="settings-start" style="margin-top:16px">
       <h2>Démarrer</h2>
       <p class="muted small">Refaire la prise en main, charger un exemple (ça remplace tout), ou repartir de zéro.</p>
@@ -231,6 +240,9 @@ export function mountSettings(root) {
     }
     if (action === 'open-account') { openAccountModal(); return; }
     if (action === 'start-tour') { openTour(); return; }
+    if (action === 'copy-errors') { try { await navigator.clipboard.writeText(formatErrorsForCopy()); toast('Journal copié', 'success'); } catch { toast('Copie impossible', 'warning'); } return; }
+    if (action === 'email-errors') { try { await reportErrors(); toast('Rapport envoyé sur ton adresse', 'success'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }
+    if (action === 'clear-errors') { if (await confirmDialog('Effacer le journal d’erreurs ?', { title: 'Effacer', confirmText: 'Effacer' })) { clearErrors(); toast('Journal effacé', 'success'); renderCurrent(); } return; }
     if (action === 'enable-push') { try { await enablePushNotifications(); toast('Notifications activées', 'success'); } catch (err) { toast(err.message || 'Activation impossible', 'warning', 6000); } renderCurrent(); return; }
     if (action === 'disable-push') { await disablePushNotifications(); toast('Notifications désactivées', 'success'); renderCurrent(); return; }
     if (action === 'test-push') { if (pushStatus().level !== 'on') { toast('Active d’abord les notifications sur cet appareil.', 'warning'); return; } try { const res = await testPushNotification(); toast(res.ok ? 'Notification de test envoyée' : 'Le serveur n’a pas confirmé l’envoi', res.ok ? 'success' : 'warning'); } catch (err) { toast(err.message || 'Envoi impossible', 'warning', 6000); } return; }

@@ -120,6 +120,7 @@ Un compte e-mail + mot de passe permet de retrouver son carnet sur un autre appa
 
 - **Inscription / connexion** : e-mail + mot de passe (10 caractères minimum).
 - **Vérification d’e-mail (optionnelle)** : si SMTP est configuré, un code à 6 chiffres est envoyé et la connexion reste bloquée tant qu’il n’est pas confirmé. Le code est stocké haché, avec expiration 24 h. On ne peut pas prouver qu’une boîte existe sans y envoyer quelque chose : la vérification prouve que la personne contrôle l’adresse, pas plus.
+- **Rapport d’erreurs par e-mail** : `ATLAS_REPORT_EMAIL` reçoit, depuis Paramètres → Journal d’erreurs → « Envoyer par e-mail », les erreurs enregistrées sur l’appareil. Sans cette variable, l’adresse d’envoi (`ATLAS_SMTP_FROM`) est utilisée. Le destinataire n’est jamais choisi par le navigateur, pour éviter un outil à spam.
 - **SMTP** : `ATLAS_SMTP_HOST`, `ATLAS_SMTP_PORT` (587 par défaut), `ATLAS_SMTP_USER`, `ATLAS_SMTP_PASSWORD`, `ATLAS_SMTP_FROM`. Exemple Gmail gratuit : `smtp.gmail.com`, port `587`, ton adresse Gmail comme user/from, et un **mot de passe d’application** Gmail (pas ton mot de passe normal). Sans SMTP, les comptes sont créés sans vérification, comme avant.
 - **Mots de passe** : hachés avec `scrypt` (sel aléatoire), jamais stockés en clair.
 - **Sessions** : jeton aléatoire de 256 bits, seul son hash est stocké, expiration 30 jours.

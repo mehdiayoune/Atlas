@@ -604,6 +604,8 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .recent-day.done .recent-day-label { color: var(--text); }
 .recent-day.done .recent-day-dot { background: var(--habit-color, var(--accent)); }
 .plan-assistant-actions { display: flex; justify-content: flex-end; margin: -4px 0 10px; }
+.error-log-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.error-log-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--bg-2); border-left: 2px solid var(--danger); font-size: .82rem; overflow-wrap: anywhere; }
 .push-diagnostic { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .push-diagnostic li { display: flex; gap: 9px; align-items: flex-start; font-size: .86rem; }
 .push-diagnostic li > span { width: 18px; flex-shrink: 0; font-weight: 800; }

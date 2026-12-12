@@ -145,7 +145,8 @@ def fake_send(to, subject, text, html=''):
     sent['to'] = to
     sent['text'] = text
     sent['html'] = html
-    sent['code'] = re.search(r'(\d{6})', text).group(1)
+    match = re.search(r'(\d{6})', text)
+    sent['code'] = match.group(1) if match else ''
 
 
 atlas.send_email = fake_send
@@ -199,6 +200,16 @@ assert status == 200, status
 status, data = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'})
 assert status == 200 and data.get('token'), (status, data)
 last_token = data['token']
+
+# --- rapport d’erreurs par e-mail vers l’adresse choisie côté serveur ---
+device_token = 'dev_report.' + 'a' * 64
+status, _ = call('/api/atlas?action=sync', 'POST', {}, device_token)
+assert status == 200, status
+os.environ['ATLAS_REPORT_EMAIL'] = 'rapports@example.com'
+sent.clear()
+status, _ = call('/api/atlas?action=report-error', 'POST', {'errors': [{'message': 'Boum', 'stack': 'ligne 1', 'route': '/x', 'at': '2026-12-12T10:00:00Z'}]}, device_token)
+assert status == 200, status
+assert sent.get('to') == 'rapports@example.com' and 'Boum' in sent.get('text', ''), sent
 
 # --- suppression du compte et des données ---
 status, _ = call('/api/atlas?action=delete-account', 'POST', {'email': email, 'password': 'mauvais'}, last_token)

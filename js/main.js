@@ -22,6 +22,7 @@ import { parseRoute, matchPath, navigate, setRenderer, redirectLegacyHash, rende
 import { getState, setProfile, setSettings, onChange, undoLast, replaceState, STORAGE_KEY, getTask, toggleTask } from './store.js';
 import { escapeHtml, todayStr } from './core.js';
 import { closeAllModals, toast } from './components.js';
+import { installErrorCapture, logError } from './errorLog.js';
 import { slugifyHeading } from './markdown.js';
 import { openPalette, closePalette, togglePalette, isPaletteOpen, registerCommands } from './palette.js';
 import { openQuickAdd } from './quickadd.js';
@@ -211,7 +212,7 @@ export function renderCurrent() {
     if (matchedRoute) {
       let html = '';
       try { html = matchedRoute.render(params, route.query) || ''; }
-      catch (e) { console.error(e); html = errorState(e); }
+      catch (e) { console.error(e); logError(e, `render ${route.path}`); html = errorState(e); }
       title = titleForPath(route.path) || matchedRoute.title;
       const meta = metaForRoute(route.path);
       const simpleMode = getState().settings.simpleMode !== false;
@@ -250,7 +251,7 @@ export function renderCurrent() {
     announce(routeChanged ? `${title}. Page chargée.` : `${title}. Contenu mis à jour.`);
     if (matchedRoute) {
       try { matchedRoute.mount?.(content, params, route.query); }
-      catch (e) { console.error('Erreur de montage', e); }
+      catch (e) { console.error('Erreur de montage', e); logError(e, `mount ${route.path}`); }
       if (matchedRoute.path === '/notes/:id' && route.section) scrollToRenderedSection(route.section);
       else if (pathChanged) window.scrollTo(0, 0);
       else if (inPlaceUpdate) window.scrollTo(savedScrollX, savedScrollY);
@@ -396,6 +397,7 @@ function onInteractionFeedback(e) {
 }
 
 function boot() {
+  installErrorCapture();
   const app = document.getElementById('app');
   renderShell(app);
   applyTheme();

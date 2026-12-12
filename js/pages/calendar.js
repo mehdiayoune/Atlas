@@ -257,15 +257,38 @@ export function importScheduleModal(presetUrl = '') {
         if (loading) return; loading = true; setStatus('Lecture…');
         try {
           const textarea = overlay.querySelector('#schedule-text'); const urlInput = overlay.querySelector('#schedule-url'); const fileInput = overlay.querySelector('#schedule-file'); const months = Number(overlay.querySelector('#schedule-months')?.value) || 6;
-          let text = ''; let url = ''; let name = '';
+          let text = ''; let url = ''; let name = ''; let contentType = '';
+          const fetchText = async (target) => {
+            const response = await fetch(target, { headers: { Accept: 'text/calendar, text/plain, text/html, application/json, */*' } });
+            if (!response.ok) throw new Error(`Le lien répond ${response.status}`);
+            return { text: await response.text(), contentType: String(response.headers.get('content-type') || '') };
+          };
           if ((textarea.value || '').trim()) { text = textarea.value; name = 'Contenu collé'; }
           else if (fileInput.files?.[0]) { text = await readFileAsText(fileInput.files[0]); name = fileInput.files[0].name; }
-          else { url = normalizeFeedUrl(urlInput.value); if (!url) { setStatus('Donne un lien, un fichier ou du texte ICS.', 'overdue-text'); return; }
-            let response; try { response = await fetch(url, { headers: { Accept: 'text/calendar, text/plain, */*' } }); }
-            catch (err) { setStatus('Le site refuse la lecture directe (CORS ou hors ligne). Télécharge le fichier .ics puis importe-le ici, ou colle son contenu.', 'overdue-text'); return; }
-            if (!response.ok) { setStatus(`Le lien répond ${response.status}. Vérifie qu’il est public et pointe vers un fichier .ics.`, 'overdue-text'); return; }
-            text = await response.text(); name = url; }
-          if (!/BEGIN:VCALENDAR/i.test(text)) { setStatus('Ce contenu ne ressemble pas à un calendrier ICS.', 'overdue-text'); return; }
+          else {
+            url = normalizeFeedUrl(urlInput.value);
+            if (!url) { setStatus('Donne un lien, un fichier ou du texte ICS.', 'overdue-text'); return; }
+            let fetched;
+            try { fetched = await fetchText(url); }
+            catch (err) { setStatus('Le site refuse la lecture directe (CORS ou hors ligne). Télécharge le fichier, puis importe-le ici, ou colle son contenu.', 'overdue-text'); return; }
+            text = fetched.text; contentType = fetched.contentType; name = url;
+          }
+          if (!/BEGIN:VCALENDAR/i.test(text)) {
+            // Beaucoup de liens d’emploi du temps sont des pages web qui contiennent le vrai lien ICS.
+            const looksHtml = /<html|<!doctype html|<body|<a\s/i.test(text) || contentType.includes('html');
+            if (looksHtml && url) {
+              setStatus('Page web détectée : je cherche un calendrier dedans…');
+              const hrefs = [...text.matchAll(/href=["']([^"']+)["']/gi)].map((m) => m[1]).filter((href) => /\.ics(\?|$)|webcal:\/\//i.test(href));
+              for (const href of hrefs.slice(0, 3)) {
+                try {
+                  const candidate = new URL(href.replace(/^webcal:/i, 'https:'), url).href;
+                  const second = await fetchText(candidate);
+                  if (/BEGIN:VCALENDAR/i.test(second.text)) { text = second.text; url = candidate; name = candidate; break; }
+                } catch { /* essaie le suivant */ }
+              }
+            }
+          }
+          if (!/BEGIN:VCALENDAR/i.test(text)) { setStatus('Ce lien ne contient pas de calendrier lisible. Accepté : lien ICS ou webcal, page contenant un lien ICS, fichier ICS, ou texte ICS collé.', 'overdue-text'); return; }
           const rangeStart = todayStr(); const rangeEnd = addMonths(rangeStart, months);
           const result = parseICS(text, { rangeStart, rangeEnd });
           parsed = result; sourceMeta = { url, name: result.name || name };

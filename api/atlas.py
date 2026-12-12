@@ -650,6 +650,52 @@ def revoke_sessions(user_id: str) -> None:
     redis('DEL', 'atlas:usersess:' + user_id)
 
 
+def render_error_report_html(entries) -> str:
+    import html as html_lib
+    def block(entry):
+        return ('<div style="margin:0 0 14px;padding:12px;border:1px solid #e3dbc8;border-radius:10px;background:#f7f3e8;">'
+                f'<div style="font-size:12px;color:#6b5a3a;margin-bottom:6px;">{html_lib.escape(entry["at"])} · {html_lib.escape(entry["route"])}</div>'
+                f'<pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:Consolas,monospace;font-size:12px;color:#1d2a26;">{html_lib.escape(entry["message"] + chr(10) + entry["stack"])}</pre>'
+                '</div>')
+    body = ''.join(block(entry) for entry in entries)
+    return ('<!doctype html><html lang="fr"><body style="margin:0;background:#efeade;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;">'
+            '<div style="max-width:640px;margin:0 auto;padding:26px 16px;">'
+            '<div style="font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#8a6a2f;font-weight:700;">Atlas</div>'
+            '<h1 style="font-size:20px;color:#1d2a26;margin:10px 0 14px;">Rapport d’erreurs</h1>'
+            f'{body}'
+            '<p style="color:#6b756a;font-size:12px;">Message automatique de ton carnet Atlas.</p>'
+            '</div></body></html>')
+
+
+def do_report_error(handler):
+    device = authenticate(handler, create=True)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    rate_limit(handler, 'report-error')
+    recipient = env('ATLAS_REPORT_EMAIL') or env('ATLAS_SMTP_FROM')
+    if not smtp_configured() or not recipient:
+        return 501, {'error': 'Envoi du rapport non configuré (SMTP + ATLAS_REPORT_EMAIL)'}
+    body = parse_body(handler)
+    entries = []
+    for raw_entry in (body.get('errors') if isinstance(body.get('errors'), list) else [])[:10]:
+        if not isinstance(raw_entry, dict):
+            continue
+        entries.append({
+            'message': str(raw_entry.get('message') or '')[:500],
+            'stack': str(raw_entry.get('stack') or '')[:1500],
+            'route': str(raw_entry.get('route') or '')[:200],
+            'at': str(raw_entry.get('at') or '')[:40],
+        })
+    if not entries:
+        return 400, {'error': 'Aucune erreur à envoyer'}
+    text = 'Rapport d’erreurs Atlas\n\n' + '\n\n---\n\n'.join(f"{e['at']} · {e['route']}\n{e['message']}\n{e['stack']}" for e in entries)
+    try:
+        send_email(recipient, 'Atlas : rapport d’erreurs', text, render_error_report_html(entries))
+    except Exception:
+        return 502, {'error': 'Envoi impossible pour le moment'}
+    return 200, {'ok': True, 'count': len(entries)}
+
+
 def do_request_reset(handler):
     rate_limit(handler, 'request-reset')
     body = parse_body(handler)
@@ -1507,6 +1553,8 @@ def route(method: str, action: str, handler):
         return do_me(handler)
     if action == 'reset' and method == 'POST':
         return do_reset(handler)
+    if action == 'report-error' and method == 'POST':
+        return do_report_error(handler)
     if action == 'request-reset' and method == 'POST':
         return do_request_reset(handler)
     if action == 'reset-email' and method == 'POST':
