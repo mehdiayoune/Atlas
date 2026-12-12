@@ -441,6 +441,11 @@ function boot() {
   document.addEventListener('atlas:applytheme', () => applyTheme());
   document.addEventListener('atlas:save-error', (e) => { try { toast(`Sauvegarde impossible : ${e.detail?.error || 'espace insuffisant ?'}`, 'error', 6000); } catch { /* noop */ } });
   document.addEventListener('atlas:rendershell', () => { const el = document.getElementById('app'); if (el) { renderShell(el); renderCurrent(); } });
+  document.addEventListener('atlas:tourdone', () => {
+    const s = getState();
+    const fresh = !s.tasks.length && !s.projects.length && !s.notes.length && !s.habits.length && !s.journal.length && !s.goals.length;
+    if (fresh && !s.settings.onboarded) setTimeout(() => openOnboarding(), 300);
+  });
 
   // Mise à jour PWA : le bouton est dans la coquille, donc délégation stable.
   document.addEventListener('click', async (e) => {
@@ -472,7 +477,9 @@ function boot() {
   {
     const s = getState();
     const fresh = !s.tasks.length && !s.projects.length && !s.notes.length && !s.habits.length && !s.journal.length && !s.goals.length;
-    if (fresh && !s.settings.onboarded) setTimeout(() => openOnboarding(), 450);
+    // Premier lancement : tutoriel d’abord, puis la question du compte sur un carnet vide.
+    if (fresh && !s.settings.tourDone) maybeStartTour();
+    else if (fresh && !s.settings.onboarded) setTimeout(() => openOnboarding(), 450);
     else maybeStartTour();
   }
 

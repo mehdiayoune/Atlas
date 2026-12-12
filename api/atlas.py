@@ -1428,6 +1428,24 @@ def do_disable(handler):
     return 200, {'ok': True}
 
 
+def do_fetch_feed(handler):
+    device = authenticate(handler, create=True)
+    if not device:
+        return 401, {'error': 'Appareil non reconnu'}
+    rate_limit(handler, 'fetch-feed')
+    body = parse_body(handler)
+    url = str(body.get('url') or '').strip()
+    if not url:
+        return 400, {'error': 'Lien manquant'}
+    try:
+        text = fetch_feed(url)
+    except ValueError as exc:
+        return 400, {'error': str(exc)}
+    except Exception:
+        return 502, {'error': 'Le lien n’a pas pu être lu'}
+    return 200, {'url': url, 'text': text}
+
+
 def do_feed(handler):
     device = authenticate(handler)
     if not device:
@@ -1583,6 +1601,8 @@ def route(method: str, action: str, handler):
         return do_disable(handler)
     if action == 'feed' and method == 'GET':
         return do_feed(handler)
+    if action == 'fetch-feed' and method == 'POST':
+        return do_fetch_feed(handler)
     if action == 'test' and method == 'POST':
         return do_test(handler)
     if action == 'cron':

@@ -2,6 +2,7 @@
 import { escapeHtml, todayStr, addDays, addMonths, monthMatrix, formatDateFr, formatDateShortFr, formatISODate, startOfWeek, FR_DAYS_SHORT, FR_DAYS, FR_MONTHS, pickColor, readFileAsText } from '../core.js';
 import { parsePlan, describePlan, planConfidence } from '../planParse.js';
 import { askAssistant } from '../assistant.js';
+import { deviceIdentity } from '../push.js';
 import { expandEventDates } from '../events.js';
 import { makeDragSource, makeDropTarget } from '../drag.js';
 import { getState, createEvent, updateEvent, deleteEvent, createTask, toggleTask, getEvent, importScheduleEvents, deleteCalendarFeed, updateTask } from '../store.js';
@@ -271,7 +272,24 @@ export function importScheduleModal(presetUrl = '') {
             if (!url) { setStatus('Donne un lien, un fichier ou du texte ICS.', 'overdue-text'); return; }
             let fetched;
             try { fetched = await fetchText(url); }
-            catch (err) { setStatus('Le site refuse la lecture directe (CORS ou hors ligne). Télécharge le fichier, puis importe-le ici, ou colle son contenu.', 'overdue-text'); return; }
+            catch {
+              // CORS : le navigateur ne peut pas lire le lien, on demande au serveur Atlas de le faire.
+              try {
+                const identity = deviceIdentity();
+                const response = await fetch('/api/atlas?action=fetch-feed', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${identity.deviceId}.${identity.secret}` },
+                  body: JSON.stringify({ url }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || `Le serveur répond ${response.status}`);
+                fetched = { text: data.text, contentType: 'text/calendar' };
+                url = data.url || url;
+              } catch {
+                setStatus('Le site refuse la lecture directe (CORS ou hors ligne) et le serveur n’a pas pu le lire. Télécharge le fichier, puis importe-le ici, ou colle son contenu.', 'overdue-text');
+                return;
+              }
+            }
             text = fetched.text; contentType = fetched.contentType; name = url;
           }
           if (!/BEGIN:VCALENDAR/i.test(text)) {

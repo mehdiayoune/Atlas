@@ -186,6 +186,7 @@ export function loadSampleData() {
   // Les exemples remplacent le contenu, pas l’identité ni les préférences de la personne.
   sample.profile = { ...sample.profile, ...(current.profile || {}) };
   sample.settings = { ...sample.settings, ...(current.settings || {}) };
+  sample.settings.sampleData = true; // pour ne jamais envoyer les exemples sur un vrai compte
   replaceState(sample);
 }
 export { pickColor };

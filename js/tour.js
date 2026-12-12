@@ -277,6 +277,7 @@ function runFinalAction(action) {
 function finish() {
   setSettings({ tourDone: true });
   closeTour();
+  document.dispatchEvent(new CustomEvent('atlas:tourdone'));
 }
 
 function onKeydown(event) {

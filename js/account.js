@@ -1,7 +1,7 @@
 // account.js — compte e-mail + synchronisation du carnet entre appareils.
 // Le serveur peut lire les données synchronisées : elles quittent l’appareil.
 // Le code de secours est la seule récupération si le mot de passe est oublié.
-import { getState, replaceState, onChange, exportJSON } from './store.js';
+import { getState, replaceState, onChange, exportJSON, defaultState } from './store.js';
 import { openModal, toast, confirmDialog } from './components.js';
 import { downloadFile, todayStr } from './core.js';
 import { renderCurrent } from './router.js';
@@ -57,6 +57,15 @@ export async function resetPassword(email, recoveryCode, password) { return api(
 export async function requestPasswordReset(email) { return api('request-reset', { method: 'POST', body: { email } }); }
 export async function resetPasswordByEmail(email, code, password) { return api('reset-email', { method: 'POST', body: { email, code, password } }); }
 export async function deleteAccount(email, password) { return api('delete-account', { method: 'POST', body: { email, password } }); }
+
+// Ne jamais envoyer les données d’exemple sur un compte neuf.
+export function hasSampleData() { return !!getState().settings?.sampleData; }
+export function discardSampleData() {
+  const current = getState();
+  if (!current.settings?.sampleData) return false;
+  replaceState({ ...defaultState(), profile: current.profile, settings: { ...current.settings, sampleData: false } });
+  return true;
+}
 
 export async function fetchRemote() { return api('state'); }
 export async function pushState() {
@@ -287,7 +296,13 @@ export function openAccountModal() {
 
   async function afterLogin() {
     const remote = await fetchRemote();
-    if (!remote.state) { await pushState(); toast('Compte connecté, données envoyées', 'success'); render(); return; }
+    if (!remote.state) {
+      if (hasSampleData()) downloadFile(`atlas-donnees-exemple-${todayStr()}.json`, exportJSON());
+      const discarded = discardSampleData();
+      await pushState();
+      toast(discarded ? 'Compte connecté. Les données d’exemple n’ont pas été envoyées.' : 'Compte connecté, données envoyées', 'success', 6000);
+      render(); return;
+    }
     if (!hasLocalData()) { await applyRemote(remote); toast('Données du compte récupérées', 'success'); close(); renderCurrent(); return; }
     panel.innerHTML = choiceView(remote); bindChoice(remote);
   }
