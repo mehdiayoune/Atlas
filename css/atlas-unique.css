@@ -736,6 +736,14 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .kanban-col.drop-target { background: var(--panel-2); outline: 2px dashed var(--accent); outline-offset: -3px; border-radius: var(--radius-sm); }
 .kanban-card.dragging { opacity: .55; }
 .goal-card { flex-wrap: wrap; align-items: flex-start; }
+@media (max-width: 600px) {
+  /* Le titre reprend toute la largeur au-dessus du cercle et des chiffres. */
+  .goal-card { align-items: center; gap: 10px; }
+  .goal-card-head { flex: 1 1 100%; order: 0; }
+  .goal-card-head h3 { min-width: 0; }
+  .goal-card .progress-ring { order: 1; }
+  .goal-card-body { order: 2; flex: 1 1 150px; }
+}
 .goal-card-head { min-width: 0; }
 .goal-card-body { min-width: 0; flex: 1 1 180px; }
 .goal-card-body p { overflow-wrap: anywhere; }

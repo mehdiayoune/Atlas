@@ -131,7 +131,6 @@ function place() {
   const card = overlay.querySelector('.tour-card');
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const isSmall = vw < 600;
 
   card.style.maxHeight = `${vh - MARGIN * 2}px`;
 
@@ -166,17 +165,6 @@ function place() {
   spot.style.width = `${Math.max(24, Math.min(rect.width + PAD * 2, vw - spotLeft - 4))}px`;
   spot.style.height = `${Math.max(24, Math.min(rect.height + PAD * 2, vh - spotTop - 4))}px`;
 
-  if (isSmall) {
-    card.classList.remove('centered', 'centered-bottom');
-    card.style.left = '12px';
-    card.style.right = '12px';
-    card.style.top = 'auto';
-    card.style.bottom = '12px';
-    card.style.width = 'auto';
-    const cr = card.getBoundingClientRect();
-    placeMascot(cr.left, cr.top, cr.width, cr.height, rect, vw, vh);
-    return;
-  }
   card.classList.remove('centered', 'centered-bottom');
   const cardWidth = Math.min(370, vw - MARGIN * 2);
   card.style.width = `${cardWidth}px`;
