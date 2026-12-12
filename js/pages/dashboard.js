@@ -1,13 +1,13 @@
 // pages/dashboard.js — accueil : tableau de bord complet
 import {
-  escapeHtml, todayStr, formatDateFr, formatDateShortFr, addDays, FR_DAYS, relativeTime, formatMinutes, plural,
+  escapeHtml, todayStr, formatDateFr, formatDateShortFr, addDays, FR_DAYS, relativeTime, formatMinutes, plural, downloadFile,
 } from '../core.js';
 import {
   getState, habitStreak, isScheduled, isHabitDone, habitDayCount, projectProgress, overdueTasks,
-  PRIORITIES, PROJECT_STATUSES, projectStatusOf, setTaskStatus, toggleHabitDay, ACTIVITY_TYPES, toggleTask, createTask, setSettings, undoLast, upsertJournal, deleteTask,
+  PRIORITIES, PROJECT_STATUSES, projectStatusOf, setTaskStatus, toggleHabitDay, ACTIVITY_TYPES, toggleTask, createTask, setSettings, undoLast, upsertJournal, deleteTask, exportJSON,
 } from '../store.js';
 import { icon } from '../icons.js';
-import { statCard, progressBar, progressRing, emptyState, renderTags, toastUndo, openModal, celebrate } from '../components.js';
+import { statCard, progressBar, progressRing, emptyState, renderTags, toastUndo, openModal, celebrate, confirmDialog, toast } from '../components.js';
 import { renderTaskCard, renderTaskLine } from '../taskCard.js';
 import { barChart, heatmapHTML } from '../charts.js';
 import { navigate } from '../router.js';
@@ -681,7 +681,14 @@ export function mountDashboard(root) {
     else if (action === 'create-reminder') { document.dispatchEvent(new CustomEvent('atlas:quickadd', { detail: { type: 'reminder' } })); }
     else if (action === 'open-journal') { navigate('/journal/' + todayStr()); }
     else if (action === 'navigate') { navigate(btn.dataset.path || '/'); }
-    else if (action === 'load-sample') { loadSampleData(); }
+    else if (action === 'load-sample') {
+      if (await confirmDialog('Remplacer TOUTES tes données par des exemples ? Une sauvegarde JSON sera téléchargée avant.', { title: 'Charger des exemples', danger: true, confirmText: 'Charger' })) {
+        downloadFile(`atlas-avant-exemples-${todayStr()}.json`, exportJSON());
+        loadSampleData();
+        toast('Exemples chargés', 'success');
+        navigate('/');
+      }
+    }
     else if (action === 'enable-advanced') { setSettings({ simpleMode: false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); }
     // re-render handled by caller listening onChange
   });

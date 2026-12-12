@@ -237,6 +237,7 @@ export function mountNote(root, params = {}) {
     else if (action === 'toggle-preview') {
       previewMode = !previewMode;
       if (previewMode) renderNotePreview();
+      root.querySelector('.note-editor-grid')?.classList.toggle('preview-focus', previewMode);
       root.querySelector('#preview-btn').textContent = previewMode ? 'Éditer' : 'Aperçu';
     }
     else if (action === 'delete-note') { if (await confirmDialog('Supprimer cette note ?', { title: 'Supprimer', danger: true, confirmText: 'Supprimer' })) { deleteNote(id); toast('Note supprimée', 'success'); navigate('/notes'); } }

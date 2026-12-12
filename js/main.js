@@ -148,6 +148,13 @@ function captureContentRenderSnapshot() {
   return { id: active.id || '', name: active.getAttribute('name') || '', type: active.type || '', value, checked, selectionStart, selectionEnd, scrollLeft: active.scrollLeft || 0, scrollTop: active.scrollTop || 0 };
 }
 
+function detailsKey(el) { return el.id || el.dataset.openKey || `${el.className}|${(el.querySelector('summary')?.textContent || '').trim().slice(0, 40)}`; }
+function captureOpenDetails() { const keys = new Set(); document.querySelectorAll('#content details[open]').forEach((el) => keys.add(detailsKey(el))); return keys; }
+function restoreOpenDetails(content, keys) {
+  if (!keys || !keys.size) return;
+  content.querySelectorAll('details').forEach((el) => { if (keys.has(detailsKey(el))) el.open = true; });
+}
+
 function restoreContentRenderSnapshot(snapshot) {
   if (!snapshot) return;
   const content = document.getElementById('content'); if (!content) return;
@@ -224,6 +231,9 @@ export function renderCurrent() {
       return;
     }
 
+    // Sur une mise à jour sur place, ne pas refermer les <details> que l’utilisateur avait ouverts.
+    const openDetails = inPlaceUpdate ? captureOpenDetails() : null;
+
     // Remplacer le <main> quand le contenu change : les écouteurs attachés à l’ancien contenu sont jetés (pas de doublons).
     const content = document.createElement('main');
     content.id = 'content'; content.className = `content ${pathChanged ? 'content-enter' : 'content-update'}`;
@@ -232,6 +242,7 @@ export function renderCurrent() {
     app.classList.remove('sidebar-open');
 
     content.innerHTML = markup;
+    restoreOpenDetails(content, openDetails);
     content.tabIndex = -1;
     setPageTitle(title);
     setActiveNav(route.path);
@@ -253,7 +264,7 @@ export function renderCurrent() {
 function scheduleRender() { renderCurrent(); }
 
 function errorState(e) {
-  return `<div class="card error-card"><h3>Oups, une erreur s’est produite</h3><p class="muted">${(e && e.message) || e}</p><button class="btn btn-sm" id="error-reload">Recharger</button></div>`;
+  return `<div class="card error-card"><h3>Oups, une erreur s’est produite</h3><p class="muted">${escapeHtml(String((e && e.message) || e || 'Erreur inconnue'))}</p><button class="btn btn-sm" id="error-reload">Recharger</button></div>`;
 }
 
 // ---------- thème ----------
@@ -400,6 +411,7 @@ function boot() {
   });
   document.addEventListener('keydown', onGlobalKeydown);
   document.addEventListener('pointerdown', onInteractionFeedback);
+  document.addEventListener('click', (event) => { if (event.target.closest('#error-reload')) location.reload(); });
 
   // Une seule animation de validation pour toutes les tâches de l’app.
   document.addEventListener('click', (event) => {

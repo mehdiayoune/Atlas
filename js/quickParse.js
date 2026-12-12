@@ -35,9 +35,15 @@ export function parseQuickTask(raw, projects = [], from = todayStr()) {
   for (const [re, value] of prioPatterns) { if (re.test(title)) { patch.priority = value; title = title.replace(re, ' '); break; } }
 
   // Durée estimée : 30m, 45min, 1h, 1h30, 2 h
-  let m = title.match(/\b(\d+)\s*(?:min|minutes?|m)\b/i); if (m) { patch.estimatedMinutes = Number(m[1]); title = title.replace(m[0], ' '); }
+  // « 30m » ou « 30 min » = durée ; « 2 m » (mètres) n’en est pas une.
+  let m = title.match(/\b(\d+)\s*min(?:utes?)?\b/i) || title.match(/\b(\d+)m\b/); if (m) { patch.estimatedMinutes = Number(m[1]); title = title.replace(m[0], ' '); }
   m = title.match(/\b(\d+)\s*h\s*(\d{1,2})\b/i); if (m) { patch.estimatedMinutes = Number(m[1]) * 60 + Number(m[2]); title = title.replace(m[0], ' '); }
-  else { m = title.match(/\b(\d+)\s*(?:h|heure?s?)\b/i); if (m) { patch.estimatedMinutes = Number(m[1]) * 60; title = title.replace(m[0], ' '); } }
+  else {
+    // « 14h » dans « RDV dentiste demain 14h » est une heure, pas 14 h de durée.
+    m = title.match(/\b(\d+)\s*(?:h|heure?s?)\b/i);
+    const timeContext = /\b(?:demain|aujourd|hier|midi|minuit|matin|soir|apr[eè]s-midi|rdv|rendez-vous|prochain|ce|à)\b/i.test(title);
+    if (m && (!timeContext || /\b(?:pendant|dur[ée]e|durant)\b/i.test(title))) { patch.estimatedMinutes = Number(m[1]) * 60; title = title.replace(m[0], ' '); }
+  }
 
   // Date simple : aujourd'hui / aujourd’hui / today / demain / tomorrow / après-demain / dans N jours / dans N semaines / weekend
   const lowered = title.toLowerCase();

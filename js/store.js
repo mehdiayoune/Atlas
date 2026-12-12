@@ -439,6 +439,9 @@ export function nextRecurringDate(dateStr, repeat = 'daily', from = todayStr()) 
 
 function createNextRecurringTask(s, t) {
   const repeat = t.repeat || 'none'; if (repeat === 'none') return null;
+  // Une seule occurrence suivante par tâche source, même si on rouvre puis retermine.
+  const already = s.tasks.find((x) => x.lastRecurrenceOf === t.id);
+  if (already) return already;
   const today = todayStr(); const source = t.dueDate || t.scheduledDate || today; const repeatMode = t.repeatMode === 'completion' ? 'completion' : 'schedule';
   let nextDue = ''; let nextScheduled = '';
   if (t.dueDate) nextDue = repeatMode === 'completion' ? nextRecurringDateOnce(today, repeat) : nextRecurringDate(t.dueDate, repeat, today);

@@ -46,7 +46,9 @@ export function matchPath(pattern, path) {
   if (pSeg.length !== pathSeg.length) return null;
   const params = {};
   for (let i = 0; i < pSeg.length; i++) {
-    const p = pSeg[i]; const actual = decodeURIComponent(pathSeg[i]);
+    const p = pSeg[i];
+    let actual = pathSeg[i];
+    try { actual = decodeURIComponent(actual); } catch { return null; } // % mal formé
     if (p.startsWith(':')) params[p.slice(1)] = actual;
     else if (p !== actual) return null;
   }

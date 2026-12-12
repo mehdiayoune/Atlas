@@ -1,6 +1,6 @@
 // seed.js — données d'exemple pour découvrir l'app (chargeables depuis Paramètres, remplace tout)
 import { uid, nowIso, todayStr, addDays, pickColor } from './core.js';
-import { defaultState, replaceState, pushActivity } from './store.js';
+import { defaultState, replaceState, pushActivity, getState } from './store.js';
 
 const SAMPLE_PROJECTS = [
   { name: 'BUT Informatique', emoji: '🎓', color: '#60a5fa', status: 'in-progress', priority: 'high', category: 'Études', description: 'Année BUT1 : SAE, cours, examens. Objectif : valider l’année avec les meilleures notes possibles.', dueDate: addDays(todayStr(), 60), tags: ['études', 'université'] },
@@ -31,7 +31,6 @@ const MOOD_SAMPLES = [3, 4, 4, 3, 5, 4, 3];
 
 export function buildSampleState() {
   const s = defaultState();
-  s.profile.name = 'Mehdi';
   const today = todayStr();
 
   // Projets
@@ -181,5 +180,12 @@ export function buildSampleState() {
 
 function clampSafe(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
-export function loadSampleData() { replaceState(buildSampleState()); }
+export function loadSampleData() {
+  const current = getState();
+  const sample = buildSampleState();
+  // Les exemples remplacent le contenu, pas l’identité ni les préférences de la personne.
+  sample.profile = { ...sample.profile, ...(current.profile || {}) };
+  sample.settings = { ...sample.settings, ...(current.settings || {}) };
+  replaceState(sample);
+}
 export { pickColor };

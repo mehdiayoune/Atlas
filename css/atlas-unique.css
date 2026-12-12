@@ -644,6 +644,8 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .note-title-input:focus { box-shadow: none; }
 .note-content { font-size: .95rem; line-height: 1.65; max-width: 72ch; }
 .note-editor-grid { align-items: start; }
+.note-editor-grid.preview-focus > .card:first-child { display: none; }
+.note-editor-grid.preview-focus #note-preview { max-height: none; }
 .note-metadata { margin: 8px 0; border-top: 1px solid var(--border); padding-top: 8px; }
 .note-metadata > summary { cursor: pointer; color: var(--muted); font-size: .78rem; display: flex; justify-content: space-between; gap: 8px; }
 .note-metadata .form-row { margin-top: 8px; }
@@ -1150,9 +1152,9 @@ body:has(input:focus, textarea:focus, select:focus) .mobile-bottom-nav { display
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
-.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 
 /* Repère de coin commun à toutes les cartes (en dernier pour gagner la cascade). */
 .card {
