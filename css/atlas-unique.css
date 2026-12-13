@@ -492,6 +492,11 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .simple-tasks .task-card { padding: 10px 12px; }
 .simple-tasks .task-actions { display: none; }
 .smart-views { margin-bottom: 14px; }
+.saved-views { margin-top: -6px; }
+.saved-chip { padding: 0; gap: 0; }
+.saved-apply { padding: 3px 4px 3px 10px; color: var(--text); font-size: .74rem; }
+.saved-del { padding: 3px 8px 3px 4px; color: var(--faint); line-height: 1; }
+.saved-del:hover { color: var(--danger); }
 .done-details { margin-top: 12px; }
 .done-details > summary { cursor: pointer; color: var(--muted); font-size: .8rem; }
 

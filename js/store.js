@@ -20,6 +20,7 @@ export function defaultState() {
     settings: {
       reduceMotion: false,
       glassEffects: false, // le verre flouté est joli mais coûteux au scroll ; désactivé par défaut
+      savedViews: [], // vues de tâches gardées : [{ id, name, query }]
       textScale: 'normal', // normal | large | xlarge
       density: 'comfortable', // comfortable | compact
       highContrast: false,

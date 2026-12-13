@@ -99,6 +99,34 @@ function renderSmartViews(s, activeView = 'all', keys = null) {
   </nav>`;
 }
 
+function renderSavedViews(query = {}) {
+  const views = getState().settings.savedViews || [];
+  const hasFilters = Object.keys(query).some((key) => query[key]);
+  if (!views.length && !hasFilters) return '';
+  return `<div class="chip-row saved-views" aria-label="Vues sauvegardées">
+    ${views.map((v) => `<span class="chip saved-chip"><button class="saved-apply" type="button" data-action="apply-saved-view" data-id="${v.id}">${escapeHtml(v.name)}</button><button class="saved-del" type="button" data-action="delete-saved-view" data-id="${v.id}" aria-label="Supprimer la vue ${escapeHtml(v.name)}">×</button></span>`).join('')}
+    ${hasFilters ? `<button class="chip chip-btn" type="button" data-action="save-view">+ Garder cette vue</button>` : ''}
+  </div>`;
+}
+
+function askViewName(defaultName = 'Ma vue') {
+  return new Promise((resolve) => {
+    openModal(`<form id="view-name-form">
+      <label class="field"><span class="field-label">Nom de la vue</span><input class="input" name="name" value="${escapeHtml(defaultName)}" required></label>
+      <p class="muted small">Elle gardera les filtres actuels et sera disponible en un clic.</p>
+      <div class="modal-footer-inline"><button class="btn btn-ghost" type="button" id="view-name-cancel">Annuler</button><button class="btn btn-primary" type="submit">Garder</button></div>
+    </form>`, {
+      title: 'Garder cette vue',
+      onMount: (overlay, close) => {
+        const form = overlay.querySelector('#view-name-form');
+        form?.addEventListener('submit', (event) => { event.preventDefault(); const name = (form.querySelector('[name="name"]')?.value || '').trim(); close(); resolve(name); });
+        overlay.querySelector('#view-name-cancel')?.addEventListener('click', () => { close(); resolve(''); });
+        setTimeout(() => form?.querySelector('[name="name"]')?.focus(), 50);
+      },
+    });
+  });
+}
+
 function renderSimpleTasks(s, query = {}) {
   const view = query.view || 'all';
   const q = (query.q || '').trim().toLowerCase();
@@ -145,6 +173,7 @@ function renderSimpleTasks(s, query = {}) {
       <details class="simple-help"><summary>Aide pour formuler</summary><p class="muted small quick-add-hint"><strong>Saisie rapide :</strong> verbe + résultat · demain · aujourd’hui · vendredi · dans 3 jours · p1-p4 · @projet · #tag · 30m · un jour · tous les jours</p></details>
     </div>
     ${renderSmartViews(s, view, ['today', 'all', 'someday', 'done'])}
+    ${renderSavedViews(query)}
     <details class="more-views" ${['today', 'all', 'someday', 'done'].includes(view) ? '' : 'open'}>
       <summary>Plus de vues</summary>
       ${renderSmartViews(s, view, ['inbox', 'upcoming', 'anytime', 'overdue'])}
@@ -235,6 +264,7 @@ export function renderTasks(params = {}, query = {}) {
       ], query.sort || 'due', { placeholder: null })}
       ${query.q || query.status || query.priority || query.project || query.due || query.tag ? `<button class="chip chip-btn" data-action="clear-filters">Réinitialiser</button>` : ''}
     </div>
+    ${renderSavedViews(query)}
     ${allTags.length ? `<div class="chip-row">${allTags.map((t) => `<button class="chip chip-btn ${query.tag === t ? 'active' : ''}" data-action="filter-tag" data-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join('')}</div>` : ''}
 
     <div class="stat-grid small">
@@ -326,6 +356,13 @@ export function mountTasks(root, params = {}, query = {}) {
     else if (action === 'clear-filters') navigate('/tasks');
     else if (action === 'filter-tag') { const tag = btn.dataset.tag; replaceQuery({ tag: query.tag === tag ? '' : tag }); }
     else if (action === 'enable-advanced') { setSettings({ simpleMode: false }); document.dispatchEvent(new CustomEvent('atlas:rendershell')); }
+    else if (action === 'save-view') {
+      const fallback = SMART_VIEWS.find((x) => x.key === query.view)?.label || 'Ma vue';
+      const name = await askViewName(fallback);
+      if (name) setSettings({ savedViews: [...(getState().settings.savedViews || []), { id: uid('view'), name, query: { ...query }, createdAt: new Date().toISOString() }] });
+    }
+    else if (action === 'apply-saved-view') { const v = (getState().settings.savedViews || []).find((x) => x.id === btn.dataset.id); if (v) navigate('/tasks', { query: v.query }); }
+    else if (action === 'delete-saved-view') { setSettings({ savedViews: (getState().settings.savedViews || []).filter((x) => x.id !== btn.dataset.id) }); }
     // replanification rapide
     else if (action === 'schedule-task') { scheduleTaskQuick(btn.dataset.id, btn.dataset.when); }
     // sélection + actions groupées
