@@ -67,7 +67,7 @@ export function renderPrivacy() {
       <li><strong>Accès et portabilité</strong> : Paramètres → Données → Exporter (JSON).</li>
       <li><strong>Suppression du compte et des données serveur</strong> : Paramètres → Compte → Supprimer mon compte et mes données.</li>
       <li><strong>Suppression locale</strong> : Paramètres → Données → Supprimer les données de cet appareil.</li>
-      <li><strong>Contact</strong> : via le dépôt du projet, github.com/mehdiayoune/Atlas.</li>
+      <li><strong>Contact</strong> : <a href="mailto:carnet.atlas@gmail.com">carnet.atlas@gmail.com</a>, ou le dépôt du projet, github.com/mehdiayoune/Atlas.</li>
     </ul>
 
     <h2>Sécurité, sans promesse excessive</h2>
@@ -83,7 +83,7 @@ export function renderLegal() {
     <p class="muted small">Dernière mise à jour : ${updated()}</p>
 
     <h2>Éditeur</h2>
-    <p>Atlas est un <strong>projet personnel</strong> édité par <strong>Mehdi Ayoun</strong>. Ce n’est pas une société. Contact : via le dépôt <a href="https://github.com/mehdiayoune/Atlas" target="_blank" rel="noopener noreferrer">github.com/mehdiayoune/Atlas</a>.</p>
+    <p>Atlas est un <strong>projet personnel</strong> édité par <strong>Mehdi Ayoune</strong>. Ce n’est pas une société. Contact : <a href="mailto:carnet.atlas@gmail.com">carnet.atlas@gmail.com</a>, ou le dépôt <a href="https://github.com/mehdiayoune/Atlas" target="_blank" rel="noopener noreferrer">github.com/mehdiayoune/Atlas</a>.</p>
 
     <h2>Hébergement</h2>
     <p>Le site et les fonctions serveur sont hébergés par <strong>Vercel Inc.</strong> (États-Unis, <a href="https://vercel.com" target="_blank" rel="noopener noreferrer">vercel.com</a>). Le stockage synchronisé et la planification des notifications utilisent <strong>Upstash</strong>. Les e-mails passent par le service SMTP configuré.</p>

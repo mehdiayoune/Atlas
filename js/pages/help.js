@@ -110,7 +110,7 @@ bloc de code
         <li><strong>Notifications</strong> : elles fonctionnent quand Atlas est ouvert. App et navigateur totalement fermés demandent un service en ligne.</li>
         <li><strong>Mode simple / avancé</strong> : change l’affichage, jamais les données.</li>
       </ul>
-      <p class="muted small"><a href="/confidentialite">Politique de confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p>
+      <p class="muted small"><a href="/confidentialite">Politique de confidentialité</a> · <a href="/mentions-legales">Mentions légales</a> · contact : <a href="mailto:carnet.atlas@gmail.com">carnet.atlas@gmail.com</a></p>
     </section>
   </div>`;
 }
