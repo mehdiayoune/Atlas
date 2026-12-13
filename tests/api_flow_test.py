@@ -200,13 +200,16 @@ assert len(cancelled) == 3, cancelled
 # --- briefing quotidien programme meme application fermee ---
 published.clear()
 cancelled.clear()
-status, data = call('/api/atlas?action=sync', 'POST', {'digest': {'enabled': True, 'time': '08:30', 'at': '2026-12-13T08:30', 'nextAt': '2026-12-13T08:30:00+00:00'}}, token)
+# Heure dynamique : le test doit passer à n’importe quelle heure de la journée.
+briefing_at = (datetime.now(timezone.utc) + timedelta(hours=2)).replace(minute=30, second=0, microsecond=0)
+briefing_key = briefing_at.strftime('%Y-%m-%dT%H:%M')
+status, data = call('/api/atlas?action=sync', 'POST', {'digest': {'enabled': True, 'time': briefing_key[11:], 'at': briefing_key, 'nextAt': briefing_at.isoformat()}}, token)
 assert status == 200, (status, data)
 briefing = next((p for p in published if p['payload'].get('job') == 'briefing'), None)
 assert briefing is not None, published
 assert briefing['destination'].endswith('/api/atlas')
 # Le briefing est bien programmé à l’heure demandée.
-assert int(briefing['not_before']) == int(datetime.fromisoformat('2026-12-13T08:30:00+00:00').timestamp()), briefing
+assert int(briefing['not_before']) == int(briefing_at.timestamp()), (briefing, briefing_at)
 status, _ = call('/api/atlas', 'POST', {**briefing['payload'], 't': 'mauvais-jeton'})
 assert status == 401, status
 
