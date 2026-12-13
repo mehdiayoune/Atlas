@@ -823,6 +823,27 @@ def do_revoke_others(handler):
     return 200, {'ok': True}
 
 
+def notify_admin(subject: str, body: str, throttle_seconds: int = 3600) -> bool:
+    """Alerte de supervision vers ATLAS_REPORT_EMAIL (une par heure max par sujet)."""
+    recipient = env('ATLAS_REPORT_EMAIL') or env('ATLAS_SMTP_FROM')
+    if not recipient or not smtp_configured():
+        return False
+    key = 'atlas:alert:' + hashlib.sha256(str(subject).encode()).hexdigest()[:16]
+    try:
+        if redis('GET', key):
+            return False
+        redis('SET', key, iso(now_utc()))
+        redis('EXPIRE', key, int(throttle_seconds))
+    except Exception:
+        pass
+    try:
+        send_email(recipient, f'Atlas : {subject}', body,
+                   render_error_report_html([{'at': iso(now_utc()), 'route': 'serveur', 'message': subject, 'stack': body}]))
+        return True
+    except Exception:
+        return False
+
+
 def render_error_report_html(entries) -> str:
     import html as html_lib
     def block(entry):
@@ -1673,6 +1694,7 @@ def do_cron(handler):
                     summary['feeds'] += 1
                 except Exception:
                     device['feedError'] = iso(now)
+                    summary['feedErrors'] = summary.get('feedErrors', 0) + 1
 
         sent = device.setdefault('sent', {})
         for reminder in device.get('reminders', []):
@@ -1693,6 +1715,7 @@ def do_cron(handler):
             except PushGone:
                 device['push'] = None
                 changed = True
+                summary['pushGone'] = summary.get('pushGone', 0) + 1
             sent[sent_key] = iso(now)
             if pushed:
                 summary['pushed'] += 1
@@ -1714,6 +1737,8 @@ def do_cron(handler):
             changed = True
         if changed:
             save_device(device)
+    if summary.get('feedErrors') or summary.get('pushGone'):
+        notify_admin('Supervision du cron', json.dumps(summary, ensure_ascii=False), throttle_seconds=21600)
     return 200, summary
 
 
@@ -1832,6 +1857,7 @@ class handler(BaseHTTPRequestHandler):
             status, payload = 503, {'error': str(exc)}
         except Exception as exc:  # ne jamais fuiter de secret dans la réponse
             print('atlas api error:', type(exc).__name__, exc)
+            notify_admin('Erreur serveur', f'{method} {self.path}\n{type(exc).__name__}: {exc}')
             status, payload = 500, {'error': 'Erreur serveur'}
         body = json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)

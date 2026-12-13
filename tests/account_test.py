@@ -218,6 +218,12 @@ status, _ = call('/api/atlas?action=report-error', 'POST', {'errors': [{'message
 assert status == 200, status
 assert sent.get('to') == 'rapports@example.com' and 'Boum' in sent.get('text', ''), sent
 
+# --- alerte de supervision : envoyée à l’adresse choisie, avec anti-spam ---
+sent.clear()
+assert atlas.notify_admin('Alerte test', 'corps alerte') is True
+assert sent.get('to') == 'rapports@example.com' and 'corps alerte' in sent.get('text', ''), sent
+assert atlas.notify_admin('Alerte test', 'corps alerte') is False  # throttlée
+
 # --- double authentification TOTP ---
 status, data = call('/api/atlas?action=enable-2fa', 'POST', {}, last_token)
 assert status == 200 and data.get('secret'), (status, data)
