@@ -27,6 +27,7 @@ const STEPS = [
   { route: '/goals', target: ['.goal-card', '.page-toolbar', '.page'], title: 'Tes objectifs', text: 'Un but plus grand : lire 12 livres, courir 10 km. Atlas montre où tu en es.', example: 'Un objectif peut avoir des étapes.' },
   { route: '/focus', target: ['.timer-display', '.timer-ring', '.focus-timer-card'], title: 'Le minuteur', text: 'Travaille 25 minutes, puis repose-toi 5. Un peu à la fois, sans te disperser.', example: 'Choisis une tâche et lance le minuteur.' },
   { route: '/search', target: ['#search-input', '#open-palette'], title: 'Tout retrouver', text: 'Écris un mot : Atlas cherche dans tes tâches, tes notes et tes projets. Ctrl+K fait la même chose partout.', example: 'Tape « cours » pour retrouver tes cours.' },
+  { route: '/settings', target: ['[data-action="enable-push"]', '#settings-reminders h2', '#settings-reminders'], title: 'Être prévenu même fermé', text: 'Autorise les notifications pour recevoir tes rappels quand Atlas est fermé. Sur iPhone, installe d’abord l’app sur l’écran d’accueil. Le bouton Diagnostic dit ce qui manque.', example: 'Paramètres → Rappels → Activer.' },
   { route: '/settings', target: ['#settings-account h2', '#settings-account'], title: 'Tes réglages', text: 'Couleurs, taille du texte, sauvegarde, notifications : tout se règle ici.', example: 'Tu peux changer le mode simple ou avancé.' },
   { route: '/', target: null, title: 'À toi de jouer !', text: 'Choisis par quoi commencer. Tu peux revoir ce tour dans Aide, ou avec Ctrl+K.', final: true },
 ];
@@ -138,7 +139,7 @@ function place() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  card.style.maxHeight = `${vh < 640 ? Math.round(vh * 0.56) : vh - MARGIN * 2}px`;
+  card.style.maxHeight = `${vh < 640 ? Math.round(vh * 0.44) : vh - MARGIN * 2}px`;
 
   if (!target) {
     spot.hidden = true;
@@ -167,7 +168,12 @@ function place() {
   if (maxTopForBelow >= MARGIN) desiredTop = Math.max(MARGIN, Math.min(140, vh * 0.2, maxTopForBelow));
   else desiredTop = Math.max(MARGIN, Math.min(vh - MARGIN - before.height, cardHeightNow + MARGIN + 14));
   if (Math.abs(before.top - desiredTop) > 4) window.scrollBy(0, before.top - desiredTop);
-  const rect = target.getBoundingClientRect();
+  const rawRect = target.getBoundingClientRect();
+  // Une section plus haute que l’écran : on en montre une portion, sinon la carte n’a jamais de place.
+  const maxSpot = vh * 0.42;
+  const rect = rawRect.height > maxSpot
+    ? { left: rawRect.left, right: rawRect.right, top: rawRect.top, width: rawRect.width, height: maxSpot, bottom: rawRect.top + maxSpot }
+    : rawRect;
   spot.hidden = false;
   const spotLeft = clamp(rect.left - PAD, 4, vw - 8);
   const spotTop = clamp(rect.top - PAD, 4, vh - 8);

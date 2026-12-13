@@ -10,11 +10,12 @@ import { renderNotes, mountNotes, renderNote, mountNote } from './pages/notes.js
 import { renderGoals, mountGoals, renderGoal, mountGoal } from './pages/goals.js';
 import { renderFocus, mountFocus } from './pages/focus.js';
 import { renderLists, mountLists } from './pages/lists.js';
+import { renderPrivacy, mountPrivacy, renderLegal, mountLegal } from './pages/legal.js';
 import { renderChronicle, mountChronicle } from './pages/chronicle.js';
 import { renderStats, mountStats } from './pages/stats.js';
 import { renderReview, mountReview } from './pages/review.js';
 import { renderSearch, mountSearch } from './pages/searchPage.js';
-import { renderReminders, mountReminders, checkReminders, createReminderModal, registerPeriodicSync } from './reminders.js';
+import { renderReminders, mountReminders, checkReminders, createReminderModal, registerPeriodicSync, applyQueuedNotificationActions } from './reminders.js';
 import { renderSettings, mountSettings } from './pages/settings.js';
 import { renderHelp, mountHelp } from './pages/help.js';
 
@@ -63,6 +64,8 @@ const ROUTES = [
   { path: '/search', title: 'Recherche', render: renderSearch, mount: mountSearch },
   { path: '/settings', title: 'Paramètres', render: renderSettings, mount: mountSettings },
   { path: '/help', title: 'Aide', render: renderHelp, mount: mountHelp },
+  { path: '/confidentialite', title: 'Confidentialité', render: renderPrivacy, mount: mountPrivacy },
+  { path: '/mentions-legales', title: 'Mentions légales', render: renderLegal, mount: mountLegal },
 ];
 
 // ---------- rendu ----------
@@ -98,6 +101,8 @@ const SIMPLE_PAGE_META = {
   '/search': { subtitle: 'Cherche une tâche, projet, note, journal, habitude ou objectif. Si rien ne sort, essaie un mot plus court.' },
   '/settings': { subtitle: 'Reste ici en Mode simple. Change thème, simplicité, rappels et sauvegarde. Exporte régulièrement.' },
   '/help': { subtitle: 'Trois choses suffisent : capture, clarifie, fais une prochaine action. Le reste peut attendre.' },
+  '/confidentialite': { subtitle: 'Ce qui est stocké sur ton appareil ou ton serveur, et comment tout supprimer.' },
+  '/mentions-legales': { subtitle: 'Qui édite Atlas, où il est hébergé, et ce que tu peux attendre.' },
 };
 
 const PAGE_META = {
@@ -126,6 +131,8 @@ const PAGE_META = {
   '/search': { icon: 'search', subtitle: 'Cherche dans tout.' },
   '/settings': { icon: 'settings', subtitle: 'Thème, données, sauvegarde, préférences.' },
   '/help': { icon: 'help', subtitle: 'Guide + raccourcis.' },
+  '/confidentialite': { icon: 'shield', subtitle: 'Ce qui est stocké, où, combien de temps, et comment tout supprimer.' },
+  '/mentions-legales': { icon: 'info', subtitle: 'Éditeur, hébergement, responsabilité.' },
 };
 
 function metaForRoute(path) {
@@ -470,6 +477,8 @@ function boot() {
   wireAccountSync();
 
   renderCurrent();
+  // Actions « Reporter / Fait » cliquées sur une notification pendant que l’app était fermée.
+  applyQueuedNotificationActions().catch(() => {});
   // Si les notifications sont déjà activées, récupère l’emploi du temps rafraîchi par le serveur.
   setTimeout(() => { pullFeed().catch(() => {}); }, 1200);
 
@@ -486,7 +495,7 @@ function boot() {
   // Rappels : vérification périodique + rattrapage + digest
   checkReminders();
   setInterval(checkReminders, 15000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyQueuedNotificationActions().catch(() => {}); checkReminders(); } });
   window.addEventListener('focus', checkReminders);
   window.addEventListener('online', checkReminders);
 

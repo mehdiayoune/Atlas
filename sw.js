@@ -1,5 +1,5 @@
 // sw.js — Atlas service worker : app shell offline + cache versionné
-const CACHE = 'atlas-shell-v161';
+const CACHE = 'atlas-shell-v165';
 const SHELL = [
   './',
   './index.html',
@@ -60,6 +60,7 @@ const SHELL = [
   './js/pages/settings.js',
   './js/pages/help.js',
   './js/pages/lists.js',
+  './js/pages/legal.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -69,6 +70,22 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))); await self.clients.claim(); })());
 });
+
+// File d’attente des actions de notification quand aucun onglet Atlas n’est ouvert.
+function queueAction(entry) {
+  return new Promise((resolve) => {
+    const request = indexedDB.open('atlas-sw-actions', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('actions', { autoIncrement: true });
+    request.onerror = () => resolve(false);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('actions', 'readwrite');
+      tx.objectStore('actions').add(entry);
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onerror = () => { db.close(); resolve(false); };
+    };
+  });
+}
 
 // Notifications : ouvrir / snooze / dismiss + actions système
 self.addEventListener('notificationclick', (event) => {
@@ -91,6 +108,11 @@ self.addEventListener('notificationclick', (event) => {
       if ('navigate' in client) await client.navigate(targetUrl);
       else if ('postMessage' in client) client.postMessage({ type: 'navigate', url });
       return client.focus();
+    }
+    // Aucun onglet : mémoriser l’action, Atlas l’appliquera à la réouverture.
+    if (action === 'snooze-10' || action === 'snooze' || action === 'done' || action === 'dismiss') {
+      await queueAction({ type: action === 'done' || action === 'dismiss' ? 'dismiss-reminder' : 'snooze-reminder', reminderId, minutes: 10, at: Date.now() });
+      return;
     }
     return self.clients.openWindow(url.startsWith('http') ? url : new URL(url, self.registration.scope).href);
   })());

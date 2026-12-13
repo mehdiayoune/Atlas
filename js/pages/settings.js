@@ -1,6 +1,6 @@
 // pages/settings.js — paramètres : profil, thème, accent, export/import, reset, exemples
-import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr, normalizeTimeInput } from '../core.js';
-import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate, restoreTrash, deleteTrash, emptyTrash } from '../store.js';
+import { escapeHtml, downloadFile, readFileAsText, formatDateFr, todayStr, addDays, normalizeTimeInput } from '../core.js';
+import { getState, setProfile, setSettings, exportJSON, importJSON, resetAll, rawStorageSize, mutate, getSaveStatus, requestPersistentStorage, checkPersistentStorage, refreshStorageEstimate, restoreTrash, deleteTrash, emptyTrash, wipeLocalData } from '../store.js';
 import { loadSampleData } from '../seed.js';
 import { toast, confirmDialog, openModal } from '../components.js';
 import { icon } from '../icons.js';
@@ -47,6 +47,8 @@ export function renderSettings() {
   const pushState = pushStatus();
   const account = accountStatus();
   const errors = readErrors();
+  const lastBackup = settings.lastBackupAt ? String(settings.lastBackupAt).slice(0, 10) : '';
+  const backupOld = !lastBackup || lastBackup < addDays(todayStr(), -7);
   const trash = s.trash || [];
   const trashLabels = { project: 'Projet', task: 'Tâche', habit: 'Habitude', journal: 'Journal', note: 'Note', goal: 'Objectif', event: 'Événement', reminder: 'Rappel' };
 
@@ -138,6 +140,7 @@ export function renderSettings() {
       <h2>Données</h2>
       <p class="muted small">Sauvegarde, restauration, export. Taille actuelle : <strong>${(size / 1024).toFixed(1)} Ko</strong>${quota?.usage ? ` · ${(quota.usage / 1024 / 1024).toFixed(1)} Mo utilisés` : ''}${quota?.quota ? ` / ${(quota.quota / 1024 / 1024).toFixed(0)} Mo disponibles` : ''}.</p>
       <p class="save-status ${saveStatus.lastSaveError ? 'error' : 'ok'}" id="save-status">${saveStatus.lastSaveError ? `⚠️ Sauvegarde impossible : ${escapeHtml(saveStatus.lastSaveError)}` : `✓ Enregistré localement${saveStatus.lastSavedAt ? ` · ${escapeHtml(saveStatus.lastSavedAt.slice(11, 19))}` : ''}`}</p>
+      <p class="save-status ${backupOld ? 'error' : 'ok'}">${lastBackup ? `Dernière sauvegarde exportée : ${escapeHtml(formatDateFr(lastBackup))}` : 'Aucune sauvegarde exportée pour l’instant'}</p>
       <div class="settings-actions">
         <button class="btn btn-ghost btn-sm" type="button" data-action="request-persistence">Protéger contre l’éviction</button>
         <button class="btn btn-primary" data-action="export-json">${icon('download')} Exporter (JSON)</button>
@@ -146,7 +149,9 @@ export function renderSettings() {
         <button class="btn btn-ghost" data-action="export-md">${icon('download')} Exporter le journal (Markdown)</button>
         <button class="btn btn-ghost" data-action="export-ics">${icon('download')} Exporter calendrier + tâches + rappels (ICS)</button>
         <input type="file" id="import-file" accept="application/json,.json" aria-label="Fichier de sauvegarde à importer" hidden>
+        <button class="btn btn-danger btn-sm" type="button" data-action="wipe-local">Supprimer les données de cet appareil</button>
       </div>
+      <p class="muted small" style="margin-top:10px"><a href="/confidentialite">Confidentialité</a> · <a href="/mentions-legales">Mentions légales</a></p>
       ${settings.lastBackupAt ? `<p class="muted small">Dernière sauvegarde : ${formatDateFr(settings.lastBackupAt.slice(0, 10))}</p>` : ''}
     </section>
 
@@ -248,6 +253,14 @@ export function mountSettings(root) {
     }
     if (action === 'open-account') { openAccountModal(); return; }
     if (action === 'start-tour') { openTour(); return; }
+    if (action === 'wipe-local') {
+      if (await confirmDialog('Supprimer toutes les données Atlas de cet appareil ? Une sauvegarde JSON sera téléchargée avant.', { title: 'Supprimer les données locales', danger: true, confirmText: 'Supprimer' })) {
+        downloadFile(`atlas-avant-suppression-${todayStr()}.json`, exportJSON());
+        wipeLocalData();
+        location.reload();
+      }
+      return;
+    }
     if (action === 'restore-trash') { const item = restoreTrash(btn.dataset.id); toast(item ? 'Élément restauré' : 'Restauration impossible', item ? 'success' : 'warning'); return; }
     if (action === 'delete-trash') { if (await confirmDialog('Supprimer définitivement cet élément ?', { title: 'Supprimer', danger: true, confirmText: 'Supprimer' })) { deleteTrash(btn.dataset.id); toast('Supprimé', 'success'); } return; }
     if (action === 'empty-trash') { if (await confirmDialog('Vider la corbeille ? Tout sera supprimé définitivement.', { title: 'Vider la corbeille', danger: true, confirmText: 'Vider' })) { emptyTrash(); toast('Corbeille vidée', 'success'); } return; }

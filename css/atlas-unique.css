@@ -614,6 +614,12 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .plan-chip-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .drag-ghost { position: fixed; z-index: 300; pointer-events: none; opacity: .9; transform: rotate(2deg); box-shadow: var(--shadow); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 10px; font-size: .8rem; }
 .calendar-day.drop-target, .day-panel.drop-target, .agenda-day.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.legal-page { max-width: 760px; margin: 0 auto; }
+.legal-page h2 { margin: 26px 0 8px; }
+.legal-page h3 { margin: 18px 0 6px; }
+.legal-page p, .legal-page li { color: var(--muted); line-height: 1.65; }
+.legal-page ul { padding-left: 1.3em; }
+.legal-page a { color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .lists-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .list-card { display: flex; flex-direction: column; gap: 8px; }
 .list-card-head { display: flex; align-items: center; gap: 8px; }

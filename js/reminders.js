@@ -127,6 +127,51 @@ export function markReminderNotificationReadByReminder(reminderId) { return muta
 export function markAllReminderNotificationsRead() { return mutate((s) => { for (const n of s.notifications) n.read = true; }); }
 export function deleteReminderNotification(id) { return mutate((s) => { s.notifications = s.notifications.filter((x) => x.id !== id); }); }
 export function clearReadReminderNotifications() { return mutate((s) => { s.notifications = s.notifications.filter((x) => !x.read); }); }
+
+// Actions « Reporter / Fait » cliquées sur une notification alors qu’Atlas était fermé.
+function readQueuedActions() {
+  return new Promise((resolve) => {
+    let request;
+    try { request = indexedDB.open('atlas-sw-actions', 1); } catch { resolve([]); return; }
+    request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains('actions')) db.createObjectStore('actions', { autoIncrement: true }); };
+    request.onerror = () => resolve([]);
+    request.onsuccess = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('actions')) { db.close(); resolve([]); return; }
+      const all = db.transaction('actions', 'readonly').objectStore('actions').getAll();
+      all.onsuccess = () => { const value = all.result || []; db.close(); resolve(value); };
+      all.onerror = () => { db.close(); resolve([]); };
+    };
+  });
+}
+
+function clearQueuedActions() {
+  return new Promise((resolve) => {
+    const request = indexedDB.open('atlas-sw-actions', 1);
+    request.onerror = () => resolve();
+    request.onsuccess = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('actions')) { db.close(); resolve(); return; }
+      const tx = db.transaction('actions', 'readwrite');
+      tx.objectStore('actions').clear();
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    };
+  });
+}
+
+export async function applyQueuedNotificationActions() {
+  const actions = await readQueuedActions();
+  if (!actions.length) return 0;
+  let applied = 0;
+  for (const entry of actions) {
+    if (!entry?.reminderId) continue;
+    if (entry.type === 'snooze-reminder') { snoozeReminder(entry.reminderId, Number(entry.minutes) || 10); applied++; }
+    else if (entry.type === 'dismiss-reminder') { dismissReminder(entry.reminderId); applied++; }
+  }
+  await clearQueuedActions();
+  return applied;
+}
 export function unreadReminderCount() { return (getState().notifications || []).filter((n) => !n.read).length; }
 
 // ---------- firing ----------

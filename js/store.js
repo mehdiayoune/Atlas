@@ -241,6 +241,10 @@ export function replaceState(next) { state = normalizeState(next); save(); }
 
 export function resetAll() { state = defaultState(); save(); }
 
+export function wipeLocalData() {
+  try { for (const key of Object.keys(localStorage)) if (key.startsWith('atlas-')) localStorage.removeItem(key); } catch { /* noop */ }
+}
+
 // ---------- annuler une action (undo) ----------
 let lastUndo = null;
 function snapshotUndo(label) {

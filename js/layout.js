@@ -91,6 +91,8 @@ export function isSimpleMode() { return getState().settings.simpleMode !== false
 
 export function titleForPath(path) {
   if (path === '/briefing') return 'Résumé du jour';
+  if (path === '/confidentialite') return 'Confidentialité';
+  if (path === '/mentions-legales') return 'Mentions légales';
   const item = allNavItems().find((i) => i.path === path);
   if (item) return item.title || item.label;
   if (path.startsWith('/projects/')) return 'Projet';
