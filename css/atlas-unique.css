@@ -142,6 +142,7 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
   box-shadow: none; font-family: var(--font); font-size: .9rem; font-weight: 700; overflow: hidden;
 }
 .brand-name { letter-spacing: -.03em; }
+.brand-suite { font-family: var(--font); font-size: .56rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--border); border-radius: 999px; padding: 2px 6px; margin-left: 2px; }
 .brand-mark { display: block; overflow: visible; }
 .brand-ring { fill: none; stroke: currentColor; stroke-opacity: .42; stroke-width: 1.1; stroke-dasharray: 2.5 3; }
 .brand-tick { fill: none; stroke: currentColor; stroke-opacity: .55; stroke-width: 1.1; stroke-linecap: round; }

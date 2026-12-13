@@ -122,9 +122,10 @@ export function renderShell(appEl) {
     <a class="skip-link" id="skip-link" href="#content">Aller au contenu</a>
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <a class="brand" href="#/" aria-label="Atlas accueil">
+        <a class="brand" href="#/" aria-label="Atlas Azimut, retour à l’accueil">
           <span class="brand-logo" aria-hidden="true">${brandMark()}</span>
           <span class="brand-name">Atlas</span>
+          <span class="brand-suite">Azimut</span>
         </a>
         <button class="icon-btn sidebar-close" id="sidebar-close" aria-label="Fermer le menu">${icon('x')}</button>
       </div>
