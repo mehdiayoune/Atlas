@@ -31,8 +31,8 @@ async function api(action, { method = 'GET', body = null, auth = true } = {}) {
   return data;
 }
 
-export async function registerAccount(email, password) {
-  const result = await api('register', { method: 'POST', body: { email, password } });
+export async function registerAccount(email, password, website = '') {
+  const result = await api('register', { method: 'POST', body: { email, password, website } });
   if (result.needsVerification) return result;
   setSession({ token: result.token, email: result.email });
   setSyncMeta({ revision: 0 });
@@ -183,6 +183,7 @@ export function openAccountModal() {
         <label class="field"><span class="field-label">Mot de passe</span>
           <span class="password-wrap"><input class="input" name="password" type="password" autocomplete="current-password" minlength="10" required><button class="password-toggle" type="button" data-password-toggle="password" aria-label="Afficher le mot de passe" aria-pressed="false">${icon('eye')}</button></span>
           <span class="field-hint">10 caractères minimum.</span></label>
+        <input class="hp-field" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
         ${emailVerification === false ? `<p class="muted small">L’envoi d’e-mail n’est pas configuré sur ce serveur : le compte sera créé directement, sans code de confirmation.</p>` : ''}
         <div class="guided-actions">
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Mot de passe oublié</button>
@@ -209,6 +210,7 @@ export function openAccountModal() {
         <details class="simple-help"><summary>Sécurité et récupération</summary>
           <p class="muted small">Le code de secours affiché à la création du compte permet de changer un mot de passe oublié. Sans lui, un mot de passe perdu = compte inaccessible.</p>
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Changer le mot de passe avec mon code de secours</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="sessions">Appareils connectés</button>
           <button class="btn btn-ghost btn-sm" type="button" data-account="restore">Restaurer la version précédente du compte</button>
           <button class="btn btn-danger btn-sm" type="button" data-account="delete" style="margin-top:8px">Supprimer mon compte et mes données</button>
         </details>
@@ -286,7 +288,8 @@ export function openAccountModal() {
       const { email, password } = read();
       if (!email || password.length < 10) { toast('E-mail valide et mot de passe de 10 caractères minimum.', 'warning'); return; }
       try {
-        const result = await registerAccount(email, password); recoveryCode = result.recoveryCode || '';
+        const website = form.querySelector('[name="website"]')?.value || '';
+        const result = await registerAccount(email, password, website); recoveryCode = result.recoveryCode || '';
         if (result.needsVerification) { pendingEmail = email; mode = 'verify'; render(); return; }
         await pushState(); render();
       } catch (error) { toast(error.message, 'warning', 6000); }
@@ -343,6 +346,7 @@ export function openAccountModal() {
     panel.querySelector('[data-account="logout"]')?.addEventListener('click', async () => { if (await confirmDialog('Se déconnecter de ce compte sur cet appareil ? Les données locales restent.', { title: 'Déconnexion', confirmText: 'Se déconnecter' })) { await logoutAccount(); render(); } });
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
     panel.querySelector('[data-account="delete"]')?.addEventListener('click', () => { mode = 'delete'; render(); });
+    panel.querySelector('[data-account="sessions"]')?.addEventListener('click', () => { showSessions(); });
     panel.querySelector('[data-account="restore"]')?.addEventListener('click', async () => {
       if (!(await confirmDialog('Restaurer la version précédente du compte ? La version actuelle sera gardée dans l’historique.', { title: 'Restaurer', danger: true, confirmText: 'Restaurer' }))) return;
       try {
@@ -388,6 +392,30 @@ export function openAccountModal() {
       try { await verifyAccount(pendingEmail, code); mode = 'main'; toast('Adresse confirmée', 'success'); await afterLogin(); }
       catch (error) { toast(error.message, 'warning', 6000); }
     });
+  }
+
+  async function showSessions() {
+    try {
+      const data = await api('sessions');
+      const sessions = data.sessions || [];
+      openModal(`<ul class="session-devices">
+        ${sessions.map((s) => `<li><div><strong>${s.current ? 'Cet appareil' : 'Autre appareil'}</strong><span class="muted small">${escapeHtml(s.ua || 'Navigateur inconnu')} · ${escapeHtml(String(s.at || '').slice(0, 16).replace('T', ' '))}</span></div>${s.current ? '<span class="chip">actuel</span>' : `<button class="btn btn-sm btn-ghost" type="button" data-revoke="${s.id}">Déconnecter</button>`}</li>`).join('')}
+      </ul>
+      <div class="settings-actions"><button class="btn btn-danger btn-sm" type="button" data-revoke-others>Déconnecter les autres appareils</button></div>`, {
+        title: 'Appareils connectés',
+        className: 'modal-md',
+        onMount: (overlay, close) => {
+          overlay.querySelectorAll('[data-revoke]').forEach((button) => button.addEventListener('click', async () => {
+            try { await api('revoke-session', { method: 'POST', body: { id: button.dataset.revoke } }); button.closest('li')?.remove(); toast('Appareil déconnecté', 'success'); }
+            catch (error) { toast(error.message, 'warning', 6000); }
+          }));
+          overlay.querySelector('[data-revoke-others]')?.addEventListener('click', async () => {
+            try { await api('revoke-others', { method: 'POST' }); toast('Autres appareils déconnectés', 'success'); close(); }
+            catch (error) { toast(error.message, 'warning', 6000); }
+          });
+        },
+      });
+    } catch (error) { toast(error.message, 'warning', 6000); }
   }
 
   function deleteView() {

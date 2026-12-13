@@ -806,6 +806,11 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 
 /* compte & synchronisation */
 .account-form .field { margin-bottom: 12px; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.session-devices { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.session-devices li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--border); }
+.session-devices li > div { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.session-devices .muted { overflow-wrap: anywhere; }
 .password-wrap { position: relative; display: block; }
 .password-wrap .input { padding-right: 42px; }
 .password-toggle { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }

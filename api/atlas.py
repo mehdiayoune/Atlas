@@ -426,11 +426,14 @@ def session_user(handler):
     return redis('GET', 'atlas:sess:' + hashlib.sha256(token.encode()).hexdigest())
 
 
-def create_session(user: dict) -> str:
+def create_session(user: dict, user_agent: str = '') -> str:
     token = secrets.token_hex(32)
     digest = hashlib.sha256(token.encode()).hexdigest()
     redis('SET', 'atlas:sess:' + digest, user['id'])
     redis('EXPIRE', 'atlas:sess:' + digest, SESSION_TTL)
+    # métadonnées lisibles pour la liste des appareils connectés
+    redis('SET', 'atlas:sessmeta:' + digest, json.dumps({'at': iso(now_utc()), 'ua': str(user_agent or '')[:200]}, separators=(',', ':')))
+    redis('EXPIRE', 'atlas:sessmeta:' + digest, SESSION_TTL)
     # index par utilisateur pour pouvoir révoquer toutes les sessions
     redis('SADD', 'atlas:usersess:' + user['id'], digest)
     redis('EXPIRE', 'atlas:usersess:' + user['id'], SESSION_TTL)
@@ -537,6 +540,16 @@ def do_register(handler):
         return 400, {'error': 'Mot de passe trop court (10 caractères minimum)'}
     if len(password) > 200:
         return 400, {'error': 'Mot de passe trop long'}
+    # Piège à robots : champ invisible que seuls les robots remplissent.
+    if str(body.get('website') or '').strip():
+        return 400, {'error': 'Requête invalide'}
+    # En plus de la limite par IP : limite par adresse visée.
+    email_counter = 'atlas:rl:reg:' + hashlib.sha256(email.encode()).hexdigest()[:16]
+    attempts = int(redis('INCR', email_counter) or 0)
+    if attempts == 1:
+        redis('EXPIRE', email_counter, 3600)
+    if attempts > 5:
+        return 429, {'error': 'Trop de tentatives pour cette adresse. Réessaie dans une heure.'}
     if redis('EXISTS', user_key(email)):
         return 409, {'error': 'Un compte existe déjà avec cet e-mail'}
     salt, digest = hash_password(password)
@@ -557,7 +570,7 @@ def do_register(handler):
         return 200, {'ok': True, 'needsVerification': True, 'email': email, 'recoveryCode': recovery}
     user['verified'] = True
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
-    token = create_session(user)
+    token = create_session(user, handler.headers.get('User-Agent', ''))
     return 200, {'ok': True, 'token': token, 'email': email, 'recoveryCode': recovery}
 
 
@@ -582,7 +595,7 @@ def do_verify(handler):
         user.pop('verifyExpires', None)
         user.pop('verifyAttempts', None)
         redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
-        return 200, {'ok': True, 'token': create_session(user), 'email': user.get('email', email)}
+        return 200, {'ok': True, 'token': create_session(user, handler.headers.get('User-Agent', '')), 'email': user.get('email', email)}
     user['verifyAttempts'] = attempts + 1
     if user['verifyAttempts'] >= 5:
         user.pop('verifyHash', None)
@@ -622,7 +635,7 @@ def do_login(handler):
         return 401, {'error': 'E-mail ou mot de passe incorrect'}
     if not user.get('verified', True):
         return 403, {'error': 'Confirme ton adresse e-mail d’abord', 'needsVerification': True, 'email': user['email']}
-    token = create_session(user)
+    token = create_session(user, handler.headers.get('User-Agent', ''))
     return 200, {'ok': True, 'token': token, 'email': user['email']}
 
 
@@ -632,6 +645,7 @@ def do_logout(handler):
         digest = hashlib.sha256(token.encode()).hexdigest()
         user_id = redis('GET', 'atlas:sess:' + digest)
         redis('DEL', 'atlas:sess:' + digest)
+        redis('DEL', 'atlas:sessmeta:' + digest)
         if user_id:
             redis('SREM', 'atlas:usersess:' + user_id, digest)
     return 200, {'ok': True}
@@ -647,7 +661,60 @@ def do_me(handler):
 def revoke_sessions(user_id: str) -> None:
     for session_digest in redis('SMEMBERS', 'atlas:usersess:' + user_id) or []:
         redis('DEL', 'atlas:sess:' + session_digest)
+        redis('DEL', 'atlas:sessmeta:' + session_digest)
     redis('DEL', 'atlas:usersess:' + user_id)
+
+
+def do_sessions(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    current = hashlib.sha256(bearer(handler).encode()).hexdigest()
+    items = []
+    for digest in (redis('SMEMBERS', 'atlas:usersess:' + user_id) or [])[:50]:
+        raw = redis('GET', 'atlas:sessmeta:' + digest)
+        try:
+            meta = json.loads(raw) if raw else {}
+        except Exception:
+            meta = {}
+        items.append({'id': str(digest)[:16], 'current': digest == current, 'at': meta.get('at') or '', 'ua': meta.get('ua') or ''})
+    items.sort(key=lambda item: item.get('at') or '', reverse=True)
+    return 200, {'sessions': items}
+
+
+def do_revoke_session(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    wanted = str(body.get('id') or '')
+    if len(wanted) < 8:
+        return 400, {'error': 'Identifiant invalide'}
+    current = hashlib.sha256(bearer(handler).encode()).hexdigest()
+    for digest in redis('SMEMBERS', 'atlas:usersess:' + user_id) or []:
+        if not str(digest).startswith(wanted):
+            continue
+        if digest == current:
+            return 400, {'error': 'Utilise « Se déconnecter » pour cet appareil'}
+        redis('DEL', 'atlas:sess:' + digest)
+        redis('DEL', 'atlas:sessmeta:' + digest)
+        redis('SREM', 'atlas:usersess:' + user_id, digest)
+        return 200, {'ok': True}
+    return 404, {'error': 'Session introuvable'}
+
+
+def do_revoke_others(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return 401, {'error': 'Non connecté'}
+    current = hashlib.sha256(bearer(handler).encode()).hexdigest()
+    for digest in redis('SMEMBERS', 'atlas:usersess:' + user_id) or []:
+        if digest == current:
+            continue
+        redis('DEL', 'atlas:sess:' + digest)
+        redis('DEL', 'atlas:sessmeta:' + digest)
+        redis('SREM', 'atlas:usersess:' + user_id, digest)
+    return 200, {'ok': True}
 
 
 def render_error_report_html(entries) -> str:
@@ -1567,6 +1634,12 @@ def route(method: str, action: str, handler):
         return do_resend(handler)
     if action == 'logout' and method == 'POST':
         return do_logout(handler)
+    if action == 'sessions' and method == 'GET':
+        return do_sessions(handler)
+    if action == 'revoke-session' and method == 'POST':
+        return do_revoke_session(handler)
+    if action == 'revoke-others' and method == 'POST':
+        return do_revoke_others(handler)
     if action == 'me' and method == 'GET':
         return do_me(handler)
     if action == 'reset' and method == 'POST':

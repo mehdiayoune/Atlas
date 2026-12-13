@@ -211,6 +211,27 @@ status, _ = call('/api/atlas?action=report-error', 'POST', {'errors': [{'message
 assert status == 200, status
 assert sent.get('to') == 'rapports@example.com' and 'Boum' in sent.get('text', ''), sent
 
+# --- anti-spam et sessions ---
+status, _ = call('/api/atlas?action=register', 'POST', {'email': 'robot@example.com', 'password': 'motdepasse-solide', 'website': 'http://spam'})
+assert status == 400, status
+assert ('atlas:user:' + atlas.hashlib.sha256(b'robot@example.com').hexdigest()) not in memory
+
+for attempt in range(6):
+    status, _ = call('/api/atlas?action=register', 'POST', {'email': 'limite@example.com', 'password': 'motdepasse-solide'})
+    if attempt == 5:
+        assert status == 429, status
+
+second_status, second = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'})
+assert second_status == 200 and second.get('token'), (second_status, second)
+status, data = call('/api/atlas?action=sessions', token=last_token)
+assert status == 200 and len(data['sessions']) >= 2 and any(x['current'] for x in data['sessions']), (status, data)
+status, _ = call('/api/atlas?action=revoke-others', 'POST', token=last_token)
+assert status == 200, status
+status, _ = call('/api/atlas?action=me', token=second['token'])
+assert status == 401, status
+status, _ = call('/api/atlas?action=me', token=last_token)
+assert status == 200, status
+
 # --- suppression du compte et des données ---
 status, _ = call('/api/atlas?action=delete-account', 'POST', {'email': email, 'password': 'mauvais'}, last_token)
 assert status == 401, status
