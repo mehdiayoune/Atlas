@@ -41,14 +41,20 @@ export async function registerAccount(email, password, website = '') {
 export async function loginAccount(email, password) {
   try {
     const result = await api('login', { method: 'POST', body: { email, password } });
-    setSession({ token: result.token, email: result.email });
+    if (result.needs2fa) { const error = new Error('Code de vérification requis'); error.needs2fa = true; error.challenge = result.challenge; throw error; }
+    setSession({ token: result.token, email: result.email, twoFactor: !!result.twoFactor });
     return result;
   } catch (error) { if (error.data?.needsVerification) error.needsVerification = true; throw error; }
 }
 export async function verifyAccount(email, code) {
   const result = await api('verify', { method: 'POST', body: { email, code } });
-  setSession({ token: result.token, email: result.email });
+  setSession({ token: result.token, email: result.email, twoFactor: !!result.twoFactor });
   setSyncMeta({ revision: 0 });
+  return result;
+}
+export async function verifyTwoFactor(challenge, code) {
+  const result = await api('verify-2fa', { method: 'POST', body: { challenge, code } });
+  setSession({ token: result.token, email: result.email, twoFactor: true });
   return result;
 }
 export async function resendVerification(email) { return api('resend', { method: 'POST', body: { email } }); }
@@ -160,7 +166,7 @@ function countsLine(state) {
 }
 
 export function openAccountModal() {
-  let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = ''; let pendingEmail = '';
+  let panel = null; let close = () => {}; let mode = 'main'; let recoveryCode = ''; let pendingEmail = ''; let pendingChallenge = '';
   let emailVerification = null; // null = on ne sait pas encore
   api('config', { auth: false }).then((config) => { emailVerification = !!config.emailVerification; render(); }).catch(() => {});
 
@@ -168,6 +174,7 @@ export function openAccountModal() {
     if (!panel) return;
     if (mode === 'reset') { panel.innerHTML = resetView(); bindReset(); return; }
     if (mode === 'delete') { panel.innerHTML = deleteView(); bindDelete(); return; }
+    if (mode === 'twofa') { panel.innerHTML = twofaView(); bindTwofa(); return; }
     if (mode === 'verify') { panel.innerHTML = verifyView(); bindVerify(); return; }
     if (recoveryCode) { panel.innerHTML = recoveryView(); bindRecovery(); return; }
     const session = getSession();
@@ -210,6 +217,7 @@ export function openAccountModal() {
         <details class="simple-help"><summary>Sécurité et récupération</summary>
           <p class="muted small">Le code de secours affiché à la création du compte permet de changer un mot de passe oublié. Sans lui, un mot de passe perdu = compte inaccessible.</p>
           <button class="btn btn-ghost btn-sm" type="button" data-account="reset">Changer le mot de passe avec mon code de secours</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-account="twofa">Double authentification : ${session.twoFactor ? 'activée' : 'désactivée'}</button>
           <button class="btn btn-ghost btn-sm" type="button" data-account="sessions">Appareils connectés</button>
           <button class="btn btn-ghost btn-sm" type="button" data-account="restore">Restaurer la version précédente du compte</button>
           <button class="btn btn-danger btn-sm" type="button" data-account="delete" style="margin-top:8px">Supprimer mon compte et mes données</button>
@@ -255,6 +263,74 @@ export function openAccountModal() {
       </form>`;
   }
 
+  function twofaView() {
+    return `
+      <form id="account-twofa" class="account-form">
+        <p class="muted small">Entre le code à 6 chiffres de ton application d’authentification.</p>
+        <fieldset class="otp">
+          <legend class="field-label">Code de vérification</legend>
+          <div class="otp-boxes" data-otp>${[0, 1, 2, 3, 4, 5].map((i) => `<input class="otp-box" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="${i === 0 ? 'one-time-code' : 'off'}" aria-label="Chiffre ${i + 1} du code" data-otp-index="${i}">`).join('')}</div>
+          <input type="hidden" name="code" id="otp-value">
+        </fieldset>
+        <div class="guided-actions"><button class="btn btn-ghost btn-sm" type="button" data-account="back">Retour</button><span class="guided-actions-spacer"></span><button class="btn btn-primary btn-sm" type="submit">Vérifier</button></div>
+      </form>`;
+  }
+
+  function bindTwofa() {
+    setupOtpBoxes();
+    panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
+    panel.querySelector('#account-twofa')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const code = event.target.querySelector('[name="code"]')?.value || '';
+      if (!/^\d{6}$/.test(code)) { toast('Entre les 6 chiffres.', 'warning'); return; }
+      try { await verifyTwoFactor(pendingChallenge, code); toast('Connexion confirmée', 'success'); await afterLogin(); }
+      catch (error) { toast(error.message, 'warning', 6000); }
+    });
+  }
+
+  async function showTwoFactor() {
+    const session = getSession();
+    if (session?.twoFactor) {
+      openModal(`<form id="twofa-disable" class="account-form">
+        <p class="muted small">La double authentification est activée sur ce compte.</p>
+        <label class="field"><span class="field-label">Mot de passe</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>
+        <div class="guided-actions"><button class="btn btn-danger btn-sm" type="submit">Désactiver</button></div>
+      </form>`, {
+        title: 'Double authentification', className: 'modal-md',
+        onMount: (overlay, close) => {
+          overlay.querySelector('#twofa-disable')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try { await api('disable-2fa', { method: 'POST', body: { password: event.target.querySelector('[name="password"]').value } }); setSession({ ...getSession(), twoFactor: false }); toast('Double authentification désactivée', 'success'); close(); render(); }
+            catch (error) { toast(error.message, 'warning', 6000); }
+          });
+        },
+      });
+      return;
+    }
+    try {
+      const data = await api('enable-2fa', { method: 'POST' });
+      openModal(`<div class="account-form">
+        <p class="muted small">Ajoute ce compte dans Google Authenticator, Microsoft Authenticator, 1Password… puis entre le code affiché.</p>
+        <p class="field-label">Clé à saisir</p>
+        <pre class="recovery-code">${escapeHtml(data.secret)}</pre>
+        <details class="simple-help"><summary>Lien pour l’application</summary><code style="overflow-wrap:anywhere">${escapeHtml(data.otpauth)}</code></details>
+        <form id="twofa-confirm">
+          <label class="field"><span class="field-label">Code à 6 chiffres</span><input class="input" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></label>
+          <div class="guided-actions"><button class="btn btn-primary btn-sm" type="submit">Activer</button></div>
+        </form>
+      </div>`, {
+        title: 'Activer la double authentification', className: 'modal-md',
+        onMount: (overlay, close) => {
+          overlay.querySelector('#twofa-confirm')?.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try { await api('confirm-2fa', { method: 'POST', body: { code: event.target.querySelector('[name="code"]').value.trim() } }); setSession({ ...getSession(), twoFactor: true }); toast('Double authentification activée', 'success'); close(); render(); }
+            catch (error) { toast(error.message, 'warning', 6000); }
+          });
+        },
+      });
+    } catch (error) { toast(error.message, 'warning', 6000); }
+  }
+
   function recoveryView() {
     return `
       <div class="account-recovery">
@@ -282,7 +358,11 @@ export function openAccountModal() {
     form.addEventListener('submit', async (e) => {
       e.preventDefault(); const { email, password } = read();
       try { await loginAccount(email, password); await afterLogin(); }
-      catch (error) { if (error.needsVerification) { pendingEmail = email; mode = 'verify'; render(); } else toast(error.message, 'warning', 6000); }
+      catch (error) {
+        if (error.needs2fa) { pendingChallenge = error.challenge || ''; mode = 'twofa'; render(); }
+        else if (error.needsVerification) { pendingEmail = email; mode = 'verify'; render(); }
+        else toast(error.message, 'warning', 6000);
+      }
     });
     panel.querySelector('[data-account="register"]')?.addEventListener('click', async () => {
       const { email, password } = read();
@@ -347,6 +427,7 @@ export function openAccountModal() {
     panel.querySelector('[data-account="reset"]')?.addEventListener('click', () => { mode = 'reset'; render(); });
     panel.querySelector('[data-account="delete"]')?.addEventListener('click', () => { mode = 'delete'; render(); });
     panel.querySelector('[data-account="sessions"]')?.addEventListener('click', () => { showSessions(); });
+    panel.querySelector('[data-account="twofa"]')?.addEventListener('click', () => { showTwoFactor(); });
     panel.querySelector('[data-account="restore"]')?.addEventListener('click', async () => {
       if (!(await confirmDialog('Restaurer la version précédente du compte ? La version actuelle sera gardée dans l’historique.', { title: 'Restaurer', danger: true, confirmText: 'Restaurer' }))) return;
       try {
@@ -358,7 +439,7 @@ export function openAccountModal() {
     });
   }
 
-  function bindVerify() {
+  function setupOtpBoxes() {
     const boxes = [...panel.querySelectorAll('.otp-box')];
     const otpValue = panel.querySelector('#otp-value');
     const syncOtp = () => { if (otpValue) otpValue.value = boxes.map((box) => box.value.replace(/\D/g, '')).join(''); };
@@ -380,6 +461,10 @@ export function openAccountModal() {
       });
     });
     boxes[0]?.focus();
+  }
+
+  function bindVerify() {
+    setupOtpBoxes();
     panel.querySelector('[data-account="back"]')?.addEventListener('click', () => { mode = 'main'; render(); });
     panel.querySelector('[data-account="resend"]')?.addEventListener('click', async () => {
       try { await resendVerification(pendingEmail); toast('Nouveau code envoyé', 'success'); }

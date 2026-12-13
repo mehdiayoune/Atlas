@@ -570,6 +570,7 @@ def do_register(handler):
         return 200, {'ok': True, 'needsVerification': True, 'email': email, 'recoveryCode': recovery}
     user['verified'] = True
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
+    redis('SET', 'atlas:userid:' + user['id'], email)
     token = create_session(user, handler.headers.get('User-Agent', ''))
     return 200, {'ok': True, 'token': token, 'email': email, 'recoveryCode': recovery}
 
@@ -595,7 +596,8 @@ def do_verify(handler):
         user.pop('verifyExpires', None)
         user.pop('verifyAttempts', None)
         redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
-        return 200, {'ok': True, 'token': create_session(user, handler.headers.get('User-Agent', '')), 'email': user.get('email', email)}
+        redis('SET', 'atlas:userid:' + user['id'], user.get('email', email))
+        return 200, {'ok': True, 'token': create_session(user, handler.headers.get('User-Agent', '')), 'email': user.get('email', email), 'twoFactor': bool(user.get('twoFactor'))}
     user['verifyAttempts'] = attempts + 1
     if user['verifyAttempts'] >= 5:
         user.pop('verifyHash', None)
@@ -635,8 +637,15 @@ def do_login(handler):
         return 401, {'error': 'E-mail ou mot de passe incorrect'}
     if not user.get('verified', True):
         return 403, {'error': 'Confirme ton adresse e-mail d’abord', 'needsVerification': True, 'email': user['email']}
+    redis('SET', 'atlas:userid:' + user['id'], user['email'])
+    if user.get('twoFactor'):
+        challenge = secrets.token_hex(24)
+        challenge_key = 'atlas:2fa:' + hashlib.sha256(challenge.encode()).hexdigest()
+        redis('SET', challenge_key, user['email'])
+        redis('EXPIRE', challenge_key, 300)
+        return 200, {'needs2fa': True, 'challenge': challenge}
     token = create_session(user, handler.headers.get('User-Agent', ''))
-    return 200, {'ok': True, 'token': token, 'email': user['email']}
+    return 200, {'ok': True, 'token': token, 'email': user['email'], 'twoFactor': False}
 
 
 def do_logout(handler):
@@ -663,6 +672,103 @@ def revoke_sessions(user_id: str) -> None:
         redis('DEL', 'atlas:sess:' + session_digest)
         redis('DEL', 'atlas:sessmeta:' + session_digest)
     redis('DEL', 'atlas:usersess:' + user_id)
+
+
+# ---------- double authentification (TOTP) ----------
+def totp_code(secret_b32: str, at: float | None = None) -> str:
+    padded = secret_b32 + '=' * ((8 - len(secret_b32) % 8) % 8)
+    key = base64.b32decode(padded.upper())
+    counter = int((at if at is not None else time.time()) // 30)
+    digest = hmac.new(key, struct.pack('>Q', counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f'{value % 1000000:06d}'
+
+
+def verify_totp(secret_b32: str, code: str) -> bool:
+    candidate = str(code or '').strip()
+    if not secret_b32 or len(candidate) != 6 or not candidate.isdigit():
+        return False
+    counter = int(time.time() // 30)
+    for step in (-1, 0, 1):  # tolère une horloge légèrement décalée
+        if hmac.compare_digest(totp_code(secret_b32, (counter + step) * 30), candidate):
+            return True
+    return False
+
+
+def save_user(user: dict) -> None:
+    redis('SET', user_key(user['email']), json.dumps(user, separators=(',', ':')))
+
+
+def session_user_record(handler):
+    user_id = session_user(handler)
+    if not user_id:
+        return None
+    email = redis('GET', 'atlas:userid:' + user_id)
+    if not email:
+        return None
+    user = get_user(email)
+    return user if user and user.get('id') == user_id else None
+
+
+def do_enable_2fa(handler):
+    user = session_user_record(handler)
+    if not user:
+        return 401, {'error': 'Non connecté'}
+    if user.get('twoFactor'):
+        return 400, {'error': 'La double authentification est déjà activée'}
+    secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip('=')
+    user['pendingTotp'] = secret
+    save_user(user)
+    issuer = urllib.parse.quote('Atlas')
+    label = urllib.parse.quote(user.get('email') or 'compte')
+    otpauth = f'otpauth://totp/{issuer}:{label}?secret={secret}&issuer={issuer}&digits=6&period=30'
+    return 200, {'secret': secret, 'otpauth': otpauth}
+
+
+def do_confirm_2fa(handler):
+    user = session_user_record(handler)
+    if not user:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    pending = user.get('pendingTotp') or ''
+    if not pending or not verify_totp(pending, str(body.get('code') or '')):
+        return 401, {'error': 'Code incorrect'}
+    user['totpSecret'] = pending
+    user['twoFactor'] = True
+    user.pop('pendingTotp', None)
+    save_user(user)
+    return 200, {'ok': True}
+
+
+def do_disable_2fa(handler):
+    user = session_user_record(handler)
+    if not user:
+        return 401, {'error': 'Non connecté'}
+    body = parse_body(handler)
+    if not verify_password(str(body.get('password') or ''), user.get('salt', ''), user.get('hash', '')):
+        return 401, {'error': 'Mot de passe incorrect'}
+    for name in ('twoFactor', 'totpSecret', 'pendingTotp'):
+        user.pop(name, None)
+    save_user(user)
+    return 200, {'ok': True}
+
+
+def do_verify_2fa(handler):
+    rate_limit(handler, '2fa')
+    body = parse_body(handler)
+    challenge = str(body.get('challenge') or '')
+    code = str(body.get('code') or '')
+    if not challenge:
+        return 401, {'error': 'Code invalide ou expiré'}
+    key = 'atlas:2fa:' + hashlib.sha256(challenge.encode()).hexdigest()
+    email = redis('GET', key)
+    user = get_user(email) if email else None
+    if not user or not user.get('twoFactor') or not verify_totp(user.get('totpSecret') or '', code):
+        return 401, {'error': 'Code invalide ou expiré'}
+    redis('DEL', key)
+    token = create_session(user, handler.headers.get('User-Agent', ''))
+    return 200, {'ok': True, 'token': token, 'email': user.get('email', email), 'twoFactor': True}
 
 
 def do_sessions(handler):
@@ -806,7 +912,7 @@ def do_reset_email(handler):
         salt, digest = hash_password(password)
         user['salt'] = salt
         user['hash'] = digest
-        for name in ('resetHash', 'resetExpires', 'resetAttempts'):
+        for name in ('resetHash', 'resetExpires', 'resetAttempts', 'twoFactor', 'totpSecret', 'pendingTotp'):
             user.pop(name, None)
         redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
         revoke_sessions(user['id'])
@@ -831,6 +937,7 @@ def do_delete_account(handler):
         return 401, {'error': 'E-mail ou mot de passe incorrect'}
     redis('DEL', 'atlas:state:' + user_id)
     redis('DEL', 'atlas:hist:' + user_id)
+    redis('DEL', 'atlas:userid:' + user_id)
     revoke_sessions(user_id)
     redis('DEL', user_key(email))
     return 200, {'ok': True}
@@ -852,6 +959,9 @@ def do_reset(handler):
     salt, digest = hash_password(password)
     user['salt'] = salt
     user['hash'] = digest
+    # La récupération prouve l’identité : on retire aussi la 2FA, sinon un téléphone perdu = compte bloqué.
+    for name in ('twoFactor', 'totpSecret', 'pendingTotp'):
+        user.pop(name, None)
     redis('SET', user_key(email), json.dumps(user, separators=(',', ':')))
     # Un mot de passe changé doit invalider toutes les sessions existantes.
     revoke_sessions(user['id'])
@@ -1634,6 +1744,14 @@ def route(method: str, action: str, handler):
         return do_resend(handler)
     if action == 'logout' and method == 'POST':
         return do_logout(handler)
+    if action == 'enable-2fa' and method == 'POST':
+        return do_enable_2fa(handler)
+    if action == 'confirm-2fa' and method == 'POST':
+        return do_confirm_2fa(handler)
+    if action == 'disable-2fa' and method == 'POST':
+        return do_disable_2fa(handler)
+    if action == 'verify-2fa' and method == 'POST':
+        return do_verify_2fa(handler)
     if action == 'sessions' and method == 'GET':
         return do_sessions(handler)
     if action == 'revoke-session' and method == 'POST':

@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 import sys
+import time
 from pathlib import Path
 import threading
 from http.server import HTTPServer
@@ -56,12 +57,18 @@ def call(path, method='GET', body=None, token=None):
     headers = {'Content-Type': 'application/json', 'Connection': 'close'}
     if token:
         headers['Authorization'] = f'Bearer {token}'
-    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
-    conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
-    response = conn.getresponse()
-    status, data = response.status, json.loads(response.read().decode())
-    conn.close()
-    return status, data
+    for attempt in range(2):
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=15)
+        try:
+            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+            response = conn.getresponse()
+            return response.status, json.loads(response.read().decode())
+        except (ConnectionAbortedError, ConnectionResetError, http.client.RemoteDisconnected):
+            if attempt:
+                raise
+            time.sleep(0.15)
+        finally:
+            conn.close()
 
 
 email = 'mehdi@example.com'
@@ -210,6 +217,30 @@ sent.clear()
 status, _ = call('/api/atlas?action=report-error', 'POST', {'errors': [{'message': 'Boum', 'stack': 'ligne 1', 'route': '/x', 'at': '2026-12-12T10:00:00Z'}]}, device_token)
 assert status == 200, status
 assert sent.get('to') == 'rapports@example.com' and 'Boum' in sent.get('text', ''), sent
+
+# --- double authentification TOTP ---
+status, data = call('/api/atlas?action=enable-2fa', 'POST', {}, last_token)
+assert status == 200 and data.get('secret'), (status, data)
+totp_secret = data['secret']
+totp_code = atlas.totp_code(totp_secret)
+wrong_code = '000000' if totp_code != '000000' else '111111'
+
+status, _ = call('/api/atlas?action=confirm-2fa', 'POST', {'code': wrong_code}, last_token)
+assert status == 401, status
+status, _ = call('/api/atlas?action=confirm-2fa', 'POST', {'code': totp_code}, last_token)
+assert status == 200, status
+
+status, data = call('/api/atlas?action=login', 'POST', {'email': email, 'password': 'encore-un-autre-mot-de-passe'})
+assert status == 200 and data.get('needs2fa') and data.get('challenge') and not data.get('token'), (status, data)
+challenge = data['challenge']
+
+status, _ = call('/api/atlas?action=verify-2fa', 'POST', {'challenge': challenge, 'code': wrong_code})
+assert status == 401, status
+status, data = call('/api/atlas?action=verify-2fa', 'POST', {'challenge': challenge, 'code': atlas.totp_code(totp_secret)})
+assert status == 200 and data.get('token'), (status, data)
+
+status, _ = call('/api/atlas?action=disable-2fa', 'POST', {'password': 'encore-un-autre-mot-de-passe'}, last_token)
+assert status == 200, status
 
 # --- anti-spam et sessions ---
 status, _ = call('/api/atlas?action=register', 'POST', {'email': 'robot@example.com', 'password': 'motdepasse-solide', 'website': 'http://spam'})
