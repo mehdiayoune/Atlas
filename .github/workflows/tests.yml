@@ -21,6 +21,8 @@ jobs:
         run: python tests/api_flow_test.py
       - name: Tests du handler HTTP
         run: python tests/handler_test.py
+      - name: Tests de sauvegarde Upstash
+        run: python tests/backup_test.py
 
   front:
     runs-on: ubuntu-latest
