@@ -111,7 +111,7 @@ export function renderSettings() {
       <div class="settings-actions"><button class="btn btn-ghost btn-sm" type="button" data-action="request-notifications" ${reminderPermission === 'unsupported' || reminderPermission === 'denied' ? 'disabled' : ''}>Autoriser les notifications</button><a class="btn btn-ghost btn-sm" href="#/reminders">Centre des rappels</a></div>
       <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
       <label class="checkbox-field"><input type="checkbox" id="daily-digest" ${settings.dailyDigest ? 'checked' : ''}> Résumé du jour</label>
-      <label class="field"><span class="field-label">Heure du résumé</span><input class="input" type="text" inputmode="numeric" id="daily-digest-time" placeholder="08:30" maxlength="5" aria-label="Heure du briefing, format heures:minutes" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"><span class="field-hint">Format 08:30 (heures:minutes).</span></label>
+      <label class="field"><span class="field-label">Heure du résumé</span><input class="input" type="time" id="daily-digest-time" aria-label="Heure du briefing" value="${escapeHtml(settings.dailyDigestTime || '08:30')}"></label>
       <div class="settings-actions"><a class="btn btn-ghost btn-sm" href="#/briefing">Ouvrir le résumé</a></div>
       <p class="muted small">À l’heure choisie, Atlas crée une notification et un briefing prêt à lire. Si Atlas est fermé, il apparaît à la prochaine ouverture tant que le push n’est pas activé.</p>
 

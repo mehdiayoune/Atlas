@@ -327,6 +327,18 @@ export function importScheduleModal(presetUrl = '') {
 
       overlay.querySelector('#schedule-load')?.addEventListener('click', loadSource);
       overlay.querySelector('#schedule-clear')?.addEventListener('click', () => { parsed = null; preview.innerHTML = ''; importBtn.disabled = true; setStatus(''); });
+      // Aperçu automatique : plus besoin de cliquer « Aperçu » avant d'importer.
+      overlay.querySelector('#schedule-file')?.addEventListener('change', () => {
+        if (overlay.querySelector('#schedule-file')?.files?.[0]) loadSource();
+      });
+      let textTimer = null;
+      overlay.querySelector('#schedule-text')?.addEventListener('input', () => {
+        clearTimeout(textTimer);
+        textTimer = setTimeout(() => { if ((overlay.querySelector('#schedule-text')?.value || '').trim()) loadSource(); }, 700);
+      });
+      overlay.querySelector('#schedule-url')?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); loadSource(); }
+      });
       overlay.querySelector('#schedule-form')?.addEventListener('submit', (e) => {
         e.preventDefault(); if (!parsed?.events?.length) return;
         const result = importScheduleEvents(sourceMeta, parsed.events);

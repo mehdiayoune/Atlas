@@ -73,7 +73,7 @@ input[type='time'], input[type='date'], input[type='datetime-local'], input[type
 }
 input[type='time']::-webkit-date-and-time-value,
 input[type='date']::-webkit-date-and-time-value,
-input[type='datetime-local']::-webkit-date-and-time-value { min-width: 0; text-align: left; }
+input[type='datetime-local']::-webkit-date-and-time-value { min-width: 0; text-align: center; }
 input[type='time']::-webkit-datetime-edit,
 input[type='date']::-webkit-datetime-edit,
 input[type='datetime-local']::-webkit-datetime-edit { min-width: 0; }
@@ -755,7 +755,18 @@ kbd { border-radius: 5px; background: var(--panel-2); border: 1px solid var(--bo
 .update-banner[hidden] { display: none; }
 
 /* import d’emploi du temps */
-.schedule-preview { margin-top: 12px; }
+.schedule-preview { margin-top: 12px; max-width: 100%; min-width: 0; overflow-x: auto; }
+.schedule-preview-head { overflow-wrap: anywhere; min-width: 0; }
+.schedule-preview-head strong { overflow-wrap: anywhere; min-width: 0; }
+.schedule-preview-head span { overflow-wrap: anywhere; min-width: 0; }
+.schedule-preview-list { min-width: 0; }
+.schedule-preview-list li { flex-wrap: wrap; min-width: 0; }
+.schedule-preview-list li > span:last-child { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+/* Une fenêtre ne doit jamais dépasser l'écran, même avec un long lien dans l'aperçu. */
+.modal { min-width: 0; max-width: min(560px, calc(100vw - 24px)); }
+.modal-sm { max-width: min(420px, calc(100vw - 24px)); }
+.modal-md { max-width: min(620px, calc(100vw - 24px)); }
+.modal-body { min-width: 0; }
 .schedule-preview-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid transparent; }
 .schedule-preview-head span { color: var(--muted); font-size: .76rem; }
 .schedule-preview-list { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 0; }
